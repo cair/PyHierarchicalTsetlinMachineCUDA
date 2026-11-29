@@ -11,9 +11,8 @@ held_out_test_accuracies = np.empty(int(runs))
 
 if m.shape[1] > 6:
 	max_mean_clause_precisions = np.empty(int(runs))
-	max_mean_clause_recalls = np.empty(int(runs))
+	mean_clause_recalls_at_max_precision = np.empty(int(runs))
 	epochs_to_max_clause_precisions = np.empty(int(runs))
-	epochs_to_max_clause_recalls = np.empty(int(runs))
 
 for run in range(int(runs)):
 	i = m[m[:,0]==run][:,2].argmax()
@@ -25,10 +24,7 @@ for run in range(int(runs)):
 		i = m[m[:,0]==run][:,20].argmax()
 		max_mean_clause_precisions[run] = m[m[:,0]==run][i,20]
 		epochs_to_max_clause_precisions[run] = m[m[:,0]==run][i,1]
-
-		i = m[m[:,0]==run][:,21].argmax()
-		max_mean_clause_recalls[run] = m[m[:,0]==run][i,21]
-		epochs_to_max_clause_recalls[run] = m[m[:,0]==run][i,1]
+		mean_clause_recalls_at_max_precision [run] = m[m[:,0]==run][i,21]
 
 
 print("Average max test accuracy %.2f +/- %.2f" % (max_test_accuracies.mean(), 1.96 * max_test_accuracies.std() / np.sqrt(runs)))
@@ -39,7 +35,5 @@ if m.shape[1] > 6:
 	print()
 	print("Average max clause precision %.2f +/- %.2f" % (max_mean_clause_precisions.mean(), 1.96 * max_mean_clause_precisions.std() / np.sqrt(runs)))
 	print("Average epochs to max clause precision %.2f +/- %.2f" % (epochs_to_max_clause_precisions.mean(), 1.96 * epochs_to_max_clause_precisions.std() / np.sqrt(runs)))
-	print("Average max clause recall %.2f +/- %.2f" % (max_mean_clause_recalls.mean(), 1.96 * max_mean_clause_recalls.std() / np.sqrt(runs)))
-	print("Average epochs to max clause recall %.2f +/- %.2f" % (epochs_to_max_clause_recalls.mean(), 1.96 * epochs_to_max_clause_recalls.std() / np.sqrt(runs)))
-
+	print("Average max clause recall %.2f +/- %.2f" % (mean_clause_recalls_at_max_precision.mean(), 1.96 * mean_clause_recalls_at_max_precision.std() / np.sqrt(runs)))
 
