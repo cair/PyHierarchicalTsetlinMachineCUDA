@@ -34,6 +34,6 @@ print("Average epochs to max test accuracy %.2f +/- %.2f" % (epochs_to_max_test_
 if m.shape[1] > 6:
 	print()
 	print("Average max clause precision %.2f +/- %.2f" % (max_mean_clause_precisions.mean(), 1.96 * max_mean_clause_precisions.std() / np.sqrt(runs)))
-	print("Average epochs to max clause precision %.2f +/- %.2f" % (epochs_to_max_clause_precisions.mean(), 1.96 * epochs_to_max_clause_precisions.std() / np.sqrt(runs)))
 	print("Average clause recall at max precision %.2f +/- %.2f" % (mean_clause_recalls_at_max_precision.mean(), 1.96 * mean_clause_recalls_at_max_precision.std() / np.sqrt(runs)))
+	print("Average epochs to max clause precision %.2f +/- %.2f" % (epochs_to_max_clause_precisions.mean(), 1.96 * epochs_to_max_clause_precisions.std() / np.sqrt(runs)))
 
