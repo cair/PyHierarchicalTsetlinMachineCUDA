@@ -520,7 +520,7 @@ code_update = """
 		}
 
 		// Update state of Tsetlin Automata team
-		__global__ void update_hierarchy(curandState *state, int number_of_outputs, unsigned int *global_ta_state, float *clause_output, int *clause_weights, float *component_output, int depth, int *hierarchy_structure_factors, int *hierarchy_structure_type, float *class_sum, int *X, int *y, int example)
+		__global__ void update_hierarchy(curandState *state, int number_of_outputs, unsigned int *global_ta_state, float *clause_output, int *clause_weights, float *component_output, int depth, int *hierarchy_structure_factors, int *hierarchy_structure_type, float *class_sum, int *X, int *y, int example, int stop_clause)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -539,7 +539,11 @@ code_update = """
 				int clause = clause_component / COMPONENTS;
 				int component = clause_component % COMPONENTS;
 
-				// Get state of current clause component
+				if (clause >= stop_clause) {
+					break;
+				}
+				
+ 				// Get state of current clause component
 
 				int component_remainder = component;
 				int feature_chunk_base = 0;
@@ -580,7 +584,7 @@ code_update = """
 		}
 
 		// Update state of Tsetlin Automata team
-		__global__ void update_weights(curandState *state, int tm_type, int number_of_outputs, int *clause_weights, float *clause_output, float *class_sum, int *y, int example)
+		__global__ void update_weights(curandState *state, int tm_type, int number_of_outputs, int *clause_weights, float *clause_output, float *class_sum, int *y, int example, int stop_clause)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -588,7 +592,7 @@ code_update = """
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
 
-			for (unsigned long long clause = index; clause < CLAUSES; clause += stride) {
+			for (unsigned long long clause = index; clause < stop_clause; clause += stride) {
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
 					if (local_class_sum > THRESHOLD) {
