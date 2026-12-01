@@ -18,7 +18,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from PyHierarchicalTsetlinMachineCUDA.tm import TsetlinMachine
+from PyHierarchicalTsetlinMachineCUDA.tm import TsetlinMachineChain
 import numpy as np
 from time import time
 import PyHierarchicalTsetlinMachineCUDA.tm as tm
@@ -71,6 +71,7 @@ def default_args(**kwargs):
 	parser = argparse.ArgumentParser()
 	parser.add_argument("--epochs", default=250, type=int)
 	parser.add_argument("--runs", default=100, type=int)
+	parser.add_argument("--number-of-tsetlin-machines", default=2, type=int)
 	parser.add_argument("--number-of-clauses", default=4, type=int)
 	parser.add_argument("--number-of-state-bits", default=8, type=int)
 	parser.add_argument("--number-of-examples", default=10000, type=int)
@@ -272,7 +273,8 @@ for r in range(args.runs):
 	seed = rng_run.integers(10000)
 
 	if args.vanilla:
-		tsetlin_machine = TsetlinMachine(
+		tsetlin_machine = TsetlinMachineChain(
+			args.number_of_tsetlin_machines,
 			args.number_of_clauses * args.number_of_or_alternatives * args.number_of_or_alternatives_interior,
 			args.T,
 			args.s,
@@ -295,7 +297,8 @@ for r in range(args.runs):
 			)
 		)
 	elif args.hierarchical:
-		tsetlin_machine = TsetlinMachine(
+		tsetlin_machine = TsetlinMachineChain(
+			args.number_of_tsetlin_machines,
 			args.number_of_clauses,
 			args.T,
 			args.s,
@@ -321,7 +324,8 @@ for r in range(args.runs):
 			)
 		)
 	elif args.hierarchical_rotations:
-		tsetlin_machine = TsetlinMachine(
+		tsetlin_machine = TsetlinMachineChain(
+			args.number_of_tsetlin_machines,
 			args.number_of_clauses,
 			args.T,
 			args.s,
@@ -347,7 +351,8 @@ for r in range(args.runs):
 			)
 		)
 	else:
-		tsetlin_machine = TsetlinMachine(
+		tsetlin_machine = TsetlinMachineChain(
+			args.number_of_tsetlin_machines,
 			args.number_of_clauses,
 			args.T,
 			args.s,
