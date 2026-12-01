@@ -1202,7 +1202,7 @@ class TsetlinMachineChain:
 		return class_sums
 
 	def predict(self, X):
-		return np.argmax(self.score(X), axis=0)
+		return (self.score(X) >= 0).astype(np.int32)
 
 	def save(self) -> dict:
 		return {
