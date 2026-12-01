@@ -220,7 +220,7 @@ class CommonTsetlinMachine():
 		self.update_hierarchy.prepare("PiPPPPiPPPiiPPi")
 
 		self.update_weights = mod_update.get_function("update_weights")
-		self.update_weights.prepare("PiiPPPPi")
+		self.update_weights.prepare("PiiPPPiiPi")
 
 		self.evaluate_leaves = mod_update.get_function("evaluate_leaves")
 		self.evaluate_leaves.prepare("PPPiPPPi")
@@ -530,6 +530,8 @@ class CommonTsetlinMachine():
 					self.clause_weights_gpu,
 					self.hierarchy_votes[self.depth-1],
 					self.class_sum_gpu,
+					np.int32(max_clause),
+					np.int32(min_clause),
 					Y_gpu,
 					np.int32(e)
 				)
