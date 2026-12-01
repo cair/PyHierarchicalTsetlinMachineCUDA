@@ -494,6 +494,7 @@ class CommonTsetlinMachine():
 			cuda.memcpy_dtoh(clause_output, self.hierarchy_votes[self.depth-1])
 			#cuda.memcpy_dtoh(clause_weights, self.clause_weights_gpu)
 
+			min_clause = 0
 			max_clause = 0
 			for i in range(self.number_of_clauses):
 				if clause_output[i] > 0:
