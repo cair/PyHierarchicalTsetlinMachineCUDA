@@ -164,7 +164,7 @@ code_update = """
 			}
 		}
 
-		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, int component_output, int *X, int y, float class_sum)
+		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, int component_output, int *X, int y, float class_sum, int max_clause)
 		{
 			int target;
 			if (y == THRESHOLD) {
@@ -213,7 +213,7 @@ code_update = """
 							}
 						}
 
-						if (component_output && included_literals <= LITERAL_BUDGET) {
+						if (component_output && included_literals <= LITERAL_BUDGET && max_clause) {
 							#if BOOST_TRUE_POSITIVE_FEEDBACK == 1
 								inc(ta_state, ta_chunk, X[ta_chunk]);
 							#else
@@ -539,9 +539,9 @@ code_update = """
 				int clause = clause_component / COMPONENTS;
 				int component = clause_component % COMPONENTS;
 
-				if (clause != max_clause) {// && clause != min_clause) {
-					continue;
-				}
+				//if (clause != max_clause) {// && clause != min_clause) {
+				//	continue;
+				//}
 
 				// Get state of current clause component
 
@@ -576,7 +576,7 @@ code_update = """
 						local_class_sum = -THRESHOLD;
 					}
 
-					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component] > 0, &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum);
+					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component] > 0, &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum, max_clause == clause);
 				}
 			}
 		
@@ -593,9 +593,9 @@ code_update = """
 			curandState localState = state[index];
 
 			for (unsigned long long clause = index; clause < CLAUSES; clause += stride) {
-				if (clause != max_clause) {// && clause != min_clause) {
-					continue;
-				}
+				//if (clause != max_clause) {// && clause != min_clause) {
+				//	continue;
+				//}
 
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
