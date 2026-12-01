@@ -491,7 +491,7 @@ class CommonTsetlinMachine():
 			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
 			match_counter = 0
 			for stop_clause in range(self.number_of_clauses):
-				if clause_output > 0:
+				if self.clause_output[stop_clause] > 0:
 					match_counter += 1
 
 					if match_counter >= 2:
