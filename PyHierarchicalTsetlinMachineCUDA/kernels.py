@@ -520,7 +520,7 @@ code_update = """
 		}
 
 		// Update state of Tsetlin Automata team
-		__global__ void update_hierarchy(curandState *state, int number_of_outputs, unsigned int *global_ta_state, float *clause_output, int *clause_weights, float *component_output, int depth, int *hierarchy_structure_factors, int *hierarchy_structure_type, float *class_sum, int *X, int *y, int example)
+		__global__ void update_hierarchy(curandState *state, int number_of_outputs, unsigned int *global_ta_state, float *clause_output, int *clause_weights, float *component_output, int depth, int *hierarchy_structure_factors, int *hierarchy_structure_type, float *class_sum, int max_clause, int min_clause, int *X, int *y, int example)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -538,6 +538,10 @@ code_update = """
 
 				int clause = clause_component / COMPONENTS;
 				int component = clause_component % COMPONENTS;
+
+				if (clause != max_clause && clause != min_clause) {
+					continue;
+				}
 
 				// Get state of current clause component
 

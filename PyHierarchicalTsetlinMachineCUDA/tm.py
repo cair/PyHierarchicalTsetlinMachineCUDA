@@ -217,7 +217,7 @@ class CommonTsetlinMachine():
 
 		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
-		self.update_hierarchy.prepare("PiPPPPiPPPPPi")
+		self.update_hierarchy.prepare("PiPPPPiPPPPiiPi")
 
 		self.update_weights = mod_update.get_function("update_weights")
 		self.update_weights.prepare("PiiPPPPi")
@@ -488,6 +488,16 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 
+
+			clause_output = np.empty(self.number_of_clauses, dtype=np.float32)
+			clause_weights = np.empty(self.number_of_clauses, dtype=np.int32)
+			cuda.memcpy_dtoh(clause_output, self.hierarchy_votes[self.depth-1])
+			cuda.memcpy_dtoh(clause_weights, self.clause_weights_gpu)
+
+			weighted_clause_output = clause_weights * clause_output
+			max_clause = np.argmax(weighted_clauses)
+			min_clause = np.argmin(weighted_clauses)
+
 			# Updates the clause components (leaves) based on the propagated truth values
 			self.update_hierarchy.prepared_call(
 				self.grid,
@@ -502,6 +512,8 @@ class CommonTsetlinMachine():
 				self.hierarchy_structure_factors_gpu,
 				self.hierarchy_structure_type_gpu,
 				self.class_sum_gpu,
+				max_clause,
+				min_clause,
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
 				np.int32(e)
