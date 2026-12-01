@@ -1189,14 +1189,15 @@ class TsetlinMachineChain:
 		return
 
 	def score(self, X):
-		class_sums = np.empty(X.shape[0], dtype=np.float32)
+		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		pruned_X = X
 		class_sums_pruned = class_sums
 		for i in range(self.number_of_tsetlin_machines):
+			print(i, class_sums.pruned.shape, class_sums.sum())
 			class_sums_pruned[:] = self.tms[i].score(pruned_X)
-			pruned_X = pruned_X[class_sums_pruned==0]
+			pruned_X = pruned_X[class_sums_pruned==0,:]
 			class_sums_pruned = class_sums_pruned[class_sums_pruned==0]
-			
+
 		return class_sums
 
 	def predict(self, X):
