@@ -1195,7 +1195,7 @@ class TsetlinMachineChain:
 			class_sums[mask] = self.tms[i].score(X[mask])
 			print(i, mask.sum())
 
-		print(cmask.sum())
+		print(mask.sum())
 		return class_sums
 
 	def predict(self, X):
