@@ -61,7 +61,7 @@ class CommonTsetlinMachine():
 			and_group_normalization=False,
 			clip_weights=False,
 			hierarchy_structure=None,
-			boost_true_positive_feedback=1,
+			boost_true_positive_feedback=True,
 			number_of_state_bits=8,
 			append_negated=True,
 			grid=(16*13,1,1),
@@ -834,7 +834,7 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			constant_update_p=False,
 			binary_inference=False,
 			and_group_normalization=False,
-			boost_true_positive_feedback=1,
+			boost_true_positive_feedback=True,
 			number_of_state_bits=8,
 			append_negated=True,
 			grid=(16*13,1,1),
@@ -900,7 +900,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 		binary_inference=False,
 		and_group_normalization=False,
 		hierarchy_structure=((AND_GROUP, 1)),
-		boost_true_positive_feedback=1,
+		boost_true_positive_feedback=True,
 		number_of_state_bits=8,
 		append_negated=True,
 		grid=(16*13,1,1),
@@ -974,7 +974,7 @@ class MultiClassTsetlinMachine:
 			and_group_normalization=False,
 			weighted_clauses=False,
 			hierarchy_structure=((AND_GROUP, 1)),
-			boost_true_positive_feedback=1,
+			boost_true_positive_feedback=True,
 			number_of_state_bits=8,
 			append_negated=True,
 			grid=(16*13,1,1),
@@ -1100,6 +1100,7 @@ class MultiClassTsetlinMachine:
 class TsetlinMachineChain:
 	def __init__(
 			self,
+			number_of_tsetlin_machines,
 			number_of_clauses,
 			T,
 			s,
@@ -1114,7 +1115,7 @@ class TsetlinMachineChain:
 			and_group_normalization=False,
 			weighted_clauses=False,
 			hierarchy_structure=((AND_GROUP, 1)),
-			boost_true_positive_feedback=1,
+			boost_true_positive_feedback=True,
 			number_of_state_bits=8,
 			append_negated=True,
 			grid=(16*13,1,1),
@@ -1122,6 +1123,7 @@ class TsetlinMachineChain:
 			seed=None
 			):
 
+		self.number_of_tsetlin_machines = number_of_tsetlin_machines
 		self.number_of_clauses = number_of_clauses
 		self.T = T
 		self.s = s
@@ -1146,11 +1148,9 @@ class TsetlinMachineChain:
 		self.configured = False
 
 	def fit(self, X, Y):
-		self.number_of_outputs = int(np.max(Y) + 1)
-
 		if not self.configured:
 			self.tms = []
-			for i in range(self.number_of_outputs):
+			for i in range(self.number_of_tsetlin_machines):
 				self.tms.append(TsetlinMachine(
 					self.number_of_clauses,
 					self.T,
@@ -1172,31 +1172,31 @@ class TsetlinMachineChain:
 					grid=self.grid,
 					block=self.block,
 					seed=self.seed+i
-					))
+				))
 
 			self.configured = True
 
 		encoded_Y = np.empty(Y.shape[0], dtype = np.int32)
 
-		for i in range(self.number_of_outputs):
-			target_X = X[Y==i]
+		pruned_X = X
+		pruned_encoded_Y = Y
+		for i in range(self.number_of_tsetlin_machines):
+			self.tms[i].fit(pruned_X, pruned_encoded_Y)
+			class_sums_pruned = self.tms[i].score(pruned_X)
+			pruned_X = pruned_X[class_sums_pruned==0]
+			pruned_encoded_Y = pruned_encoded_Y[class_sums_pruned==0]
 
-			not_target_X = X[Y!=i]
-			not_target_index = np.random.rand(not_target_X.shape[0]) <= 1.0/(self.number_of_outputs - 1)
-
-			balanced_X = np.vstack((target_X, not_target_X[not_target_index,:]))
-			balanced_Y = np.hstack((np.ones(target_X.shape[0]), np.zeros(not_target_X.shape[0])))
-			index = np.arange(balanced_X.shape[0])
-			np.random.shuffle(index)
-
-			self.tms[i].fit(balanced_X[index], balanced_Y[index])
 		return
 
 	def score(self, X):
-		class_sums = np.empty((self.number_of_outputs, X.shape[0]), dtype=np.float32)
-		for i in range(self.number_of_outputs):
-			class_sums[i,:] = self.tms[i].score(X)
-
+		class_sums = np.empty(X.shape[0], dtype=np.float32)
+		pruned_X = X
+		class_sums_pruned = class_sums
+		for i in range(self.number_of_tsetlin_machines):
+			class_sums_pruned[:] = self.tms[i].score(pruned_X)
+			pruned_X = pruned_X[class_sums_pruned==0]
+			class_sums_pruned = class_sums_pruned[class_sums_pruned==0]
+			
 		return class_sums
 
 	def predict(self, X):
@@ -1254,7 +1254,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 			and_group_normalization=False,
 			weighted_clauses=False,
 			hierarchy_structure=((AND_GROUP, 1)),
-			boost_true_positive_feedback=1,
+			boost_true_positive_feedback=True,
 			number_of_state_bits=8,
 			append_negated=True,
 			grid=(16*13,1,1),
@@ -1353,7 +1353,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			literal_budget=None,
 			and_group_normalization=False,
 			hierarchy_structure=((AND_GROUP, 1)),
-			boost_true_positive_feedback=1,
+			boost_true_positive_feedback=True,
 			number_of_state_bits=8,
 			append_negated=True,
 			grid=(16*13,1,1),
