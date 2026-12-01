@@ -1194,7 +1194,8 @@ class TsetlinMachineChain:
 			mask = (class_sums == 0)
 			class_sums[mask] = self.tms[i].score(X[mask])
 			print(i, mask.sum())
-
+		
+		mask = (class_sums == 0)
 		print(mask.sum())
 		return class_sums
 
