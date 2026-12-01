@@ -539,7 +539,7 @@ code_update = """
 				int clause = clause_component / COMPONENTS;
 				int component = clause_component % COMPONENTS;
 
-				if (clause != max_clause && clause != min_clause) {
+				if (clause != max_clause) {// && clause != min_clause) {
 					continue;
 				}
 
@@ -593,7 +593,7 @@ code_update = """
 			curandState localState = state[index];
 
 			for (unsigned long long clause = index; clause < CLAUSES; clause += stride) {
-				if (clause != max_clause && clause != min_clause) {
+				if (clause != max_clause) {// && clause != min_clause) {
 					continue;
 				}
 
