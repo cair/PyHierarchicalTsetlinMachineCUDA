@@ -220,7 +220,7 @@ class CommonTsetlinMachine():
 		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
 
 		self.update_weights = mod_update.get_function("update_weights")
-		self.update_weights.prepare("PiiPPPPi")
+		self.update_weights.prepare("PiiPPPPii")
 
 		self.evaluate_leaves = mod_update.get_function("evaluate_leaves")
 		self.evaluate_leaves.prepare("PPPiPPPi")
@@ -488,6 +488,7 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 
+			active_clause = np.randint(self.number_of_clauses)
 			# Updates the clause components (leaves) based on the propagated truth values
 			self.update_hierarchy.prepared_call(
 				self.grid,
@@ -504,8 +505,8 @@ class CommonTsetlinMachine():
 				self.class_sum_gpu,
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
-				np.int32(e)
-				np.randint(self.number_of_clauses)
+				np.int32(e),
+				np.int(active_clause)
 			)
 
 			# Updates the clause weights
@@ -520,7 +521,8 @@ class CommonTsetlinMachine():
 					self.hierarchy_votes[self.depth-1],
 					self.class_sum_gpu,
 					Y_gpu,
-					np.int32(e)
+					np.int32(e),
+					np.int(active_clause)
 				)
 		
 		self.ta_state_hierarchy = None
