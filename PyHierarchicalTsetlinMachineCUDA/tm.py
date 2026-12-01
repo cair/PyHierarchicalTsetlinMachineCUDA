@@ -490,9 +490,11 @@ class CommonTsetlinMachine():
 
 
 			clause_output = np.empty(self.number_of_clauses, dtype=np.float32)
-			#clause_weights = np.empty(self.number_of_clauses, dtype=np.int32)
+			clause_weights = np.empty(self.number_of_clauses, dtype=np.int32)
 			cuda.memcpy_dtoh(clause_output, self.hierarchy_votes[self.depth-1])
-			#cuda.memcpy_dtoh(clause_weights, self.clause_weights_gpu)
+			cuda.memcpy_dtoh(clause_weights, self.clause_weights_gpu)
+			
+			weighted_clause_output = clause_weights * clause_output
 
 			min_clause = 0
 			max_clause = 0
@@ -501,7 +503,6 @@ class CommonTsetlinMachine():
 					max_clause = i
 					break
 
-			#weighted_clause_output = clause_weights * clause_output
 			#max_clause = np.argmax(weighted_clause_output)
 			#min_clause = np.argmin(weighted_clause_output)
 
