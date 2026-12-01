@@ -1198,7 +1198,7 @@ class TsetlinMachineChain:
 			pruned_X = pruned_X[class_sums_pruned==0,:]
 			class_sums_pruned = class_sums_pruned[class_sums_pruned==0]
 
-		print(class_sums)
+		print(class_sums.sum())
 		return class_sums
 
 	def predict(self, X):
