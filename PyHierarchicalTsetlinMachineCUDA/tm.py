@@ -512,8 +512,8 @@ class CommonTsetlinMachine():
 				self.hierarchy_structure_factors_gpu,
 				self.hierarchy_structure_type_gpu,
 				self.class_sum_gpu,
-				max_clause,
-				min_clause,
+				np.int32(max_clause),
+				np.int32(min_clause),
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
 				np.int32(e)
