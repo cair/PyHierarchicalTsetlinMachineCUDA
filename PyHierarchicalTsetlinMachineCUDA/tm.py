@@ -488,7 +488,7 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 
-			active_clause = np.randint(self.number_of_clauses)
+			active_clause = np.random.randint(self.number_of_clauses)
 			# Updates the clause components (leaves) based on the propagated truth values
 			self.update_hierarchy.prepared_call(
 				self.grid,
