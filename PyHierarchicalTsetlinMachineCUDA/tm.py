@@ -1193,7 +1193,7 @@ class TsetlinMachineChain:
 		pruned_X = X
 		class_sums_pruned = class_sums
 		for i in range(self.number_of_tsetlin_machines):
-			print(i, class_sums.pruned.shape, class_sums.sum())
+			print(i, class_sums_pruned.shape, class_sums_pruned.sum(), class_sums.sum())
 			class_sums_pruned[:] = self.tms[i].score(pruned_X)
 			pruned_X = pruned_X[class_sums_pruned==0,:]
 			class_sums_pruned = class_sums_pruned[class_sums_pruned==0]
