@@ -496,14 +496,14 @@ class CommonTsetlinMachine():
 			
 			weighted_clause_output = clause_weights * clause_output
 
-			min_clause = 0
-			max_clause = 0
-			for i in range(self.number_of_clauses):
-				if clause_output[i] > 0:
-					max_clause = i
-					break
+			# min_clause = 0
+			# max_clause = 0
+			# for i in range(self.number_of_clauses):
+			# 	if clause_output[i] > 0:
+			# 		max_clause = i
+			# 		break
 
-			#max_clause = np.argmax(weighted_clause_output)
+			max_clause = np.argmax(clause_output)
 			#min_clause = np.argmin(weighted_clause_output)
 
 			# Updates the clause components (leaves) based on the propagated truth values
