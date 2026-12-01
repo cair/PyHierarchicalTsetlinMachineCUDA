@@ -217,7 +217,7 @@ class CommonTsetlinMachine():
 
 		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
-		self.update_hierarchy.prepare("PiPPPPiPPPPPi")
+		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
 
 		self.update_weights = mod_update.get_function("update_weights")
 		self.update_weights.prepare("PiiPPPPi")
@@ -505,6 +505,7 @@ class CommonTsetlinMachine():
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
 				np.int32(e)
+				np.randint(self.number_of_clauses)
 			)
 
 			# Updates the clause weights
