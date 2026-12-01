@@ -540,9 +540,10 @@ code_update = """
 				int component = clause_component % COMPONENTS;
 
 				if (clause >= stop_clause) {
+					printf("STOP: %d%d\\n", clause, stop_clause);
 					break;
 				}
-				
+
  				// Get state of current clause component
 
 				int component_remainder = component;
