@@ -217,7 +217,7 @@ class CommonTsetlinMachine():
 
 		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
-		self.update_hierarchy.prepare("PiPPPPiPPPPiiPi")
+		self.update_hierarchy.prepare("PiPPPPiPPPiiPPi")
 
 		self.update_weights = mod_update.get_function("update_weights")
 		self.update_weights.prepare("PiiPPPPi")
