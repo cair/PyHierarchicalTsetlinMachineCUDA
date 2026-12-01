@@ -506,7 +506,7 @@ class CommonTsetlinMachine():
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
 				np.int32(e),
-				np.int(active_clause)
+				np.int32(active_clause)
 			)
 
 			# Updates the clause weights
@@ -522,7 +522,7 @@ class CommonTsetlinMachine():
 					self.class_sum_gpu,
 					Y_gpu,
 					np.int32(e),
-					np.int(active_clause)
+					np.int32(active_clause)
 				)
 		
 		self.ta_state_hierarchy = None
