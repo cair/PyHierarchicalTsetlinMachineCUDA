@@ -213,19 +213,21 @@ code_update = """
 							}
 						}
 
-						if (component_output && included_literals <= LITERAL_BUDGET && max_clause) {
-							#if BOOST_TRUE_POSITIVE_FEEDBACK == 1
-								inc(ta_state, ta_chunk, X[ta_chunk]);
-							#else
-								inc(ta_state, ta_chunk, X[ta_chunk] & (~la_feedback));
-							#endif
+						if (component_output && included_literals <= LITERAL_BUDGET) {
+							if (max_clause) {
+								#if BOOST_TRUE_POSITIVE_FEEDBACK == 1
+									inc(ta_state, ta_chunk, X[ta_chunk]);
+								#else
+									inc(ta_state, ta_chunk, X[ta_chunk] & (~la_feedback));
+								#endif
 
-							dec(ta_state, ta_chunk, (~X[ta_chunk]) & la_feedback);
+								dec(ta_state, ta_chunk, (~X[ta_chunk]) & la_feedback);
+							}
 						} else {
 							dec(ta_state, ta_chunk, la_feedback);
 						}
 					}
-				} else if (target*sign < 0 && component_output) {
+				} else if (target*sign < 0 && component_output && max_clause) {
 					// Type II Feedback
 
 					for (int ta_chunk = 0; ta_chunk < TA_CHUNKS_PER_LEAF; ++ta_chunk) {
