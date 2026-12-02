@@ -1183,8 +1183,8 @@ class TsetlinMachine(CommonTsetlinMachine):
 
 		clause_precision = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
-			if (X_transformed[:,i] > 0).sum() > 0:
-				target_rows = (X_transformed[:,:i].sum(axis=1) <= 1)
+			target_rows = (X_transformed[:,:i].sum(axis=1) <= 1)
+			if (X_transformed[target_rows][:,i] > 0).sum() > 0:
 				if self.get_clause_weight(i) >= 0:
 					clause_precision[i] = Y[target_rows][X_transformed[target_rows][:,i] > 0].sum() / (X_transformed[target_rows][:,i] > 0).sum()
 				else:
