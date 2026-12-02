@@ -75,6 +75,7 @@ class CommonTsetlinMachine():
 		self.T = float(T)
 		self.s = s
 		self.clause_sweep_range = clause_sweep_range
+		print("SWEEP RANGE", self.clause_sweep_range)
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights = type_ia_ii_ratio_weights
