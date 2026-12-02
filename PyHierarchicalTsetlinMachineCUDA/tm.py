@@ -1199,10 +1199,11 @@ class TsetlinMachine(CommonTsetlinMachine):
 
 		clause_recall = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
+			target_rows = (X_transformed[:,:i].sum(axis=1) <= 1)
 			if self.get_clause_weight(i) >= 0:
-				clause_recall[i] = Y[X_transformed[:,i] > 0].sum() / Y.sum()
+				clause_recall[i] = Y[X_transformed[target_rows][:,i] > 0].sum() / Y[target_rows].sum()
 			else:
-				clause_recall[i] = (1 - Y[X_transformed[:,i] > 0]).sum() / (1 - Y).sum()
+				clause_recall[i] = (1 - Y[X_transformed[target_rows][:,i] > 0]).sum() / (1 - Y[target_rows]).sum()
 
 		return clause_recall
 
