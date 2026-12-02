@@ -50,6 +50,7 @@ class CommonTsetlinMachine():
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -73,6 +74,10 @@ class CommonTsetlinMachine():
 		self.number_of_state_bits = number_of_state_bits
 		self.T = float(T)
 		self.s = s
+		if clause_sweep_range == None:
+			self.clause_sweep_range == self.number_of_clauses
+		else:
+			self.clause_sweep_range = clause_sweep_range
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights = type_ia_ii_ratio_weights
@@ -431,13 +436,12 @@ class CommonTsetlinMachine():
 				raise ValueError("Unknown Node Type!")
 
 		cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
-		
 		match_counter = 0
 		for i in range(self.number_of_clauses):
 			if self.clause_output[i] > 0:
 				match_counter += 1
 
-				if match_counter >= 3:
+				if match_counter >= clause_sweep_range:
 					break
 		self.stop_clause = i
 
@@ -840,6 +844,7 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -862,9 +867,10 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
+			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
-			q=q,
 			clause_weight_update_ratio=clause_weight_update_ratio,
 			literal_budget=literal_budget,
 			no_clipping=no_clipping,
@@ -905,6 +911,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 		self, number_of_clauses,
 		T,
 		s,
+		clause_sweep_range=None,
 		q=1.0,
 		type_ia_ii_ratio_clauses=1.0,
 		type_ia_ii_ratio_weights=1.0,
@@ -930,6 +937,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -978,6 +986,7 @@ class MultiClassTsetlinMachine:
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1000,6 +1009,7 @@ class MultiClassTsetlinMachine:
 		self.number_of_clauses = number_of_clauses
 		self.T = T
 		self.s = s
+		self.clause_sweep_range = clause_sweep_range
 		self.q = q
 		self.type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights=type_ia_ii_ratio_weights
@@ -1030,6 +1040,7 @@ class MultiClassTsetlinMachine:
 					self.number_of_clauses,
 					self.T,
 					self.s,
+					clause_sweep_range=self.clause_sweep_range
 					q=self.q,
 					type_ia_ii_ratio_clauses=self.type_ia_ii_ratio_clauses,
 					type_ia_ii_ratio_weights=self.type_ia_ii_ratio_weights,
@@ -1102,6 +1113,7 @@ class MultiClassTsetlinMachine:
 			self.tms[i].print_hierarchy(print_ta_state = print_ta_state)
 
 	def load(self, state_dict: dict):
+		# To be updated
 		self.number_of_outputs = state_dict['number_of_outputs']
 
 		self.tms = []
@@ -1118,6 +1130,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1149,6 +1162,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -1229,6 +1243,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1251,6 +1266,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
