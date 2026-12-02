@@ -432,18 +432,18 @@ class CommonTsetlinMachine():
 			else:
 				raise ValueError("Unknown Node Type!")
 
-		if clause_sweep_range != None:
+		if self.clause_sweep_range == None:
+			self.stop_clause == self.number_of_clauses
+		else:
 			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
 			match_counter = 0
 			for i in range(self.number_of_clauses):
+				if match_counter >= self.clause_sweep_range:
+						break
+						
 				if self.clause_output[i] > 0:
 					match_counter += 1
-
-					if match_counter >= clause_sweep_range:
-						break
-			self.stop_clause = i
-		else:
-			self.stop_clause == self.number_of_clauses
+					self.stop_clause = i
 
 		# Adds up the votes from each clause (hierarchy root)
 		self.evaluate_final.prepared_call(
