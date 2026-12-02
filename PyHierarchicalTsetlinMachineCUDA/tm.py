@@ -879,7 +879,6 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			s,
 			clause_sweep_range=clause_sweep_range,
 			local_update_p=local_update_p,
-			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
