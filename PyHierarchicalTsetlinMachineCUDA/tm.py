@@ -51,6 +51,7 @@ class CommonTsetlinMachine():
 			T,
 			s,
 			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -75,6 +76,7 @@ class CommonTsetlinMachine():
 		self.T = float(T)
 		self.s = s
 		self.clause_sweep_range = clause_sweep_range
+		self.local_update_p = local_update_p
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights = type_ia_ii_ratio_weights
@@ -166,6 +168,7 @@ class CommonTsetlinMachine():
 	#define BOOST_TRUE_POSITIVE_FEEDBACK %d
 	#define S %f
 	#define THRESHOLD %d
+	#define LOCAL_UPDATE_P %d
 	#define Q %f
 	#define TYPE_IA_II_RATIO_CLAUSES %f
 	#define TYPE_IA_II_RATIO_WEIGHTS %f
@@ -195,6 +198,7 @@ class CommonTsetlinMachine():
 			self.boost_true_positive_feedback,
 			self.s,
 			self.T,
+			self.local_update_p,
 			self.q,
 			self.type_ia_ii_ratio_clauses,
 			self.type_ia_ii_ratio_weights,
@@ -850,6 +854,7 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -873,6 +878,8 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -917,6 +924,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 		T,
 		s,
 		clause_sweep_range=None,
+		local_update_p=False,
 		q=1.0,
 		type_ia_ii_ratio_clauses=1.0,
 		type_ia_ii_ratio_weights=1.0,
@@ -943,6 +951,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -992,6 +1001,7 @@ class MultiClassTsetlinMachine:
 			T,
 			s,
 			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1015,6 +1025,7 @@ class MultiClassTsetlinMachine:
 		self.T = T
 		self.s = s
 		self.clause_sweep_range = clause_sweep_range
+		self.local_update_p = local_update_p
 		self.q = q
 		self.type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights=type_ia_ii_ratio_weights
@@ -1046,6 +1057,7 @@ class MultiClassTsetlinMachine:
 					self.T,
 					self.s,
 					clause_sweep_range=self.clause_sweep_range,
+					local_update_p=self.local_update_p,
 					q=self.q,
 					type_ia_ii_ratio_clauses=self.type_ia_ii_ratio_clauses,
 					type_ia_ii_ratio_weights=self.type_ia_ii_ratio_weights,
@@ -1136,6 +1148,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1168,6 +1181,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -1249,6 +1263,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1272,6 +1287,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			T,
 			s,
 			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
