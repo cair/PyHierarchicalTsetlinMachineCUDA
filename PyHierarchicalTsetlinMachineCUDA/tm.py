@@ -550,7 +550,6 @@ class CommonTsetlinMachine():
 		
 		self.ta_state_hierarchy = None
 
-		print(self.clause_sweep_range_distribution)
 		return
        
 	def _score(self, X):

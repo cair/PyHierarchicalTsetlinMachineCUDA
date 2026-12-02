@@ -462,14 +462,6 @@ for r in range(args.runs):
 			
 			print()
 
-			print(clause_precision_test)
-			print(clause_recall_test)
-
-			print()
-
-			print(clause_precision_train)
-			print(clause_recall_train)
-
 			print("Testing clause precision: %.1f%% (p1) %.1f%% (p5) %.1f%% (p10) %.1f%% (p50) %.1f%% (p90) %.1f%% (p95) %.1f%% (p99)" % (
 				100.0 * np.percentile(clause_precision_test, 1),
 				100.0 * np.percentile(clause_precision_test, 5),
