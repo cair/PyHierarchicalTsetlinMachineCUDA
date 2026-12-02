@@ -501,7 +501,7 @@ for r in range(args.runs):
 			print()
 
 			print("Mean training clause precision: %.1f%%" % (100.0*clause_precision_train.mean()))
-			print("Mean training clause recall: %.1f%%" % (100.0*clause_recall_train.mean()), flush=True)
+			print("Mean training clause recall: %.1f%%" % (100.0*clause_recall_train.mean()))
 
 			print()
 
