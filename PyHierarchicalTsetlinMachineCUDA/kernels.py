@@ -476,14 +476,14 @@ code_update = """
 			}
 		}
 
-		__global__ void evaluate_final(int number_of_outputs, float *clause_output, int *clause_weights, float *class_sum)
+		__global__ void evaluate_final(int number_of_outputs, float *clause_output, int *clause_weights, float *class_sum, int stop_clause)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
 			// Add up the votes from each clause
 
-			for (int clause = index; clause < CLAUSES; clause += stride) {
+			for (int clause = index; clause < stop_clause; clause += stride) {
 				if (clause_output[clause]) {
 					for (int class_id = 0; class_id < number_of_outputs; ++class_id) {
 						#if BINARY_INFERENCE == 0

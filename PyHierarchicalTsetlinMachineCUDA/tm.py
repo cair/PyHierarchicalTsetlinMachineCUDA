@@ -229,7 +229,7 @@ class CommonTsetlinMachine():
 		self.max_clause_output.prepare("iPP")
 
 		self.evaluate_final = mod_update.get_function("evaluate_final")
-		self.evaluate_final.prepare("iPPP")
+		self.evaluate_final.prepare("iPPPi")
 
 		self.rescale_final = mod_update.get_function("rescale_final")
 		self.rescale_final.prepare("iPP")
@@ -430,6 +430,15 @@ class CommonTsetlinMachine():
 			else:
 				raise ValueError("Unknown Node Type!")
 
+		match_counter = 0
+		for i in range(self.number_of_clauses):
+			if self.clause_output[i] > 0:
+				match_counter += 1
+
+				if match_counter >= 2:
+					break
+		self.stop_clause = i
+
 		# Adds up the votes from each clause (hierarchy root)
 		self.evaluate_final.prepared_call(
 			self.grid,
@@ -437,7 +446,8 @@ class CommonTsetlinMachine():
 			np.int32(self.number_of_outputs),
 			self.hierarchy_votes[self.depth-1],
 			self.clause_weights_gpu,
-			self.class_sum_gpu
+			self.class_sum_gpu,
+			np.int32(self.stop_clause)
 		)
 
 	def _fit(self, X, encoded_Y):
@@ -488,15 +498,6 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 
-			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
-			match_counter = 0
-			for stop_clause in range(self.number_of_clauses):
-				if self.clause_output[stop_clause] > 0:
-					match_counter += 1
-
-					if match_counter >= 2:
-						break
-
 			# Updates the clause components (leaves) based on the propagated truth values
 			self.update_hierarchy.prepared_call(
 				self.grid,
@@ -514,7 +515,7 @@ class CommonTsetlinMachine():
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
 				np.int32(e),
-				np.int32(stop_clause)
+				np.int32(self.stop_clause)
 			)
 
 			# Updates the clause weights
@@ -530,7 +531,7 @@ class CommonTsetlinMachine():
 					self.class_sum_gpu,
 					Y_gpu,
 					np.int32(e),
-					np.int32(stop_clause)
+					np.int32(self.stop_clause)
 				)
 		
 		self.ta_state_hierarchy = None
