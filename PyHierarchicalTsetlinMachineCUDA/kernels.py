@@ -570,7 +570,6 @@ code_update = """
 
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					#if LOCAL_UPDATE_P
-						printf("LOCAL_UPDATE_P\\n");
 						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
 					#else
 						float local_class_sum = class_sum[class_id];
@@ -601,7 +600,6 @@ code_update = """
 			for (unsigned long long clause = index; clause < stop_clause; clause += stride) {
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					#if LOCAL_UPDATE_P
-						printf("LOCAL_UPDATE_P_W\\n");
 						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
 					#else
 						float local_class_sum = class_sum[class_id];
