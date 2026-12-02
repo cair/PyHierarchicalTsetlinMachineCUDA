@@ -75,7 +75,6 @@ class CommonTsetlinMachine():
 		self.T = float(T)
 		self.s = s
 		self.clause_sweep_range = clause_sweep_range
-		print("SWEEP RANGE", self.clause_sweep_range)
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights = type_ia_ii_ratio_weights
@@ -447,6 +446,8 @@ class CommonTsetlinMachine():
 						break
 			self.stop_clause = i + 1
 
+		self.clause_sweep_range_distribution[self.stop_clause-1] += 1
+
 		# Adds up the votes from each clause (hierarchy root)
 		self.evaluate_final.prepared_call(
 			self.grid,
@@ -480,6 +481,7 @@ class CommonTsetlinMachine():
 		self.encode_X(X, encoded_X_hierarchy_training_gpu)
 		cuda.memcpy_htod(Y_gpu, encoded_Y)
 
+		self.clause_sweep_range_distribution = np.zeros(self.number_of_clauses)
 		for e in range(number_of_examples):
 			self.evaluate_hierarchy(encoded_X_hierarchy_training_gpu, e)
 
@@ -544,6 +546,7 @@ class CommonTsetlinMachine():
 		
 		self.ta_state_hierarchy = None
 
+		print(self.clause_sweep_range_distribution)
 		return
        
 	def _score(self, X):
