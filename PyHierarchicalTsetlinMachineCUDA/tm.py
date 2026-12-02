@@ -75,7 +75,10 @@ class CommonTsetlinMachine():
 		self.number_of_state_bits = number_of_state_bits
 		self.T = float(T)
 		self.s = s
-		self.clause_sweep_range = clause_sweep_range
+		if clause_sweep_range == None:
+			self.clause_sweep_range = self.number_of_clauses
+		else:
+			self.clause_sweep_range = clause_sweep_range
 		self.local_update_p = local_update_p
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
@@ -364,6 +367,7 @@ class CommonTsetlinMachine():
 
 		X_transformed = np.ascontiguousarray(np.empty((number_of_examples, self.number_of_clauses))).astype(np.float32)
 
+		self.clause_sweep_range_distribution = np.zeros(self.number_of_clauses)
 		for e in range(number_of_examples):
 			self.evaluate_hierarchy(encoded_X_hierarchy_test_gpu, e)
 			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
@@ -436,10 +440,8 @@ class CommonTsetlinMachine():
 			else:
 				raise ValueError("Unknown Node Type!")
 
-		if self.clause_sweep_range == None:
+		if self.clause_sweep_range == self.number_of_clauses:
 			self.stop_clause = self.number_of_clauses
-		elif self.clause_sweep_range == 0:
-			self.stop_clause = 0
 		else:
 			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
 			match_counter = 0
@@ -560,6 +562,7 @@ class CommonTsetlinMachine():
 
 		class_sum = np.ascontiguousarray(np.zeros((self.number_of_outputs, number_of_examples))).astype(np.float32)
 
+		self.clause_sweep_range_distribution = np.zeros(self.number_of_clauses)
 		for e in range(number_of_examples):
 			self.evaluate_hierarchy(encoded_X_hierarchy_test_gpu, e)
 
