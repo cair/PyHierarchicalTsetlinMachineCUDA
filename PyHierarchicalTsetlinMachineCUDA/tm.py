@@ -437,7 +437,7 @@ class CommonTsetlinMachine():
 				raise ValueError("Unknown Node Type!")
 
 		if self.clause_sweep_range == None:
-			self.stop_clause == self.number_of_clauses
+			self.stop_clause = self.number_of_clauses
 		elif self.clause_sweep_range == 0:
 			self.stop_clause = 0
 		else:
