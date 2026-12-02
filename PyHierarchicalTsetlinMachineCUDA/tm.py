@@ -74,10 +74,7 @@ class CommonTsetlinMachine():
 		self.number_of_state_bits = number_of_state_bits
 		self.T = float(T)
 		self.s = s
-		if clause_sweep_range == None:
-			self.clause_sweep_range == self.number_of_clauses
-		else:
-			self.clause_sweep_range = clause_sweep_range
+		self.clause_sweep_range = clause_sweep_range
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights = type_ia_ii_ratio_weights
@@ -435,15 +432,18 @@ class CommonTsetlinMachine():
 			else:
 				raise ValueError("Unknown Node Type!")
 
-		cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
-		match_counter = 0
-		for i in range(self.number_of_clauses):
-			if self.clause_output[i] > 0:
-				match_counter += 1
+		if clause_sweep_range != None:
+			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
+			match_counter = 0
+			for i in range(self.number_of_clauses):
+				if self.clause_output[i] > 0:
+					match_counter += 1
 
-				if match_counter >= clause_sweep_range:
-					break
-		self.stop_clause = i
+					if match_counter >= clause_sweep_range:
+						break
+			self.stop_clause = i
+		else:
+			self.stop_clause == self.number_of_clauses
 
 		# Adds up the votes from each clause (hierarchy root)
 		self.evaluate_final.prepared_call(
@@ -1040,7 +1040,7 @@ class MultiClassTsetlinMachine:
 					self.number_of_clauses,
 					self.T,
 					self.s,
-					clause_sweep_range=self.clause_sweep_range
+					clause_sweep_range=self.clause_sweep_range,
 					q=self.q,
 					type_ia_ii_ratio_clauses=self.type_ia_ii_ratio_clauses,
 					type_ia_ii_ratio_weights=self.type_ia_ii_ratio_weights,
