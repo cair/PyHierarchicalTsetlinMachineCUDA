@@ -50,6 +50,8 @@ class CommonTsetlinMachine():
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -73,6 +75,8 @@ class CommonTsetlinMachine():
 		self.number_of_state_bits = number_of_state_bits
 		self.T = float(T)
 		self.s = s
+		self.clause_sweep_range = clause_sweep_range
+		self.local_update_p = local_update_p
 		self.q = q
 		self.type_ia_ii_ratio_clauses = type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights = type_ia_ii_ratio_weights
@@ -164,6 +168,7 @@ class CommonTsetlinMachine():
 	#define BOOST_TRUE_POSITIVE_FEEDBACK %d
 	#define S %f
 	#define THRESHOLD %d
+	#define LOCAL_UPDATE_P %d
 	#define Q %f
 	#define TYPE_IA_II_RATIO_CLAUSES %f
 	#define TYPE_IA_II_RATIO_WEIGHTS %f
@@ -193,6 +198,7 @@ class CommonTsetlinMachine():
 			self.boost_true_positive_feedback,
 			self.s,
 			self.T,
+			self.local_update_p,
 			self.q,
 			self.type_ia_ii_ratio_clauses,
 			self.type_ia_ii_ratio_weights,
@@ -217,10 +223,10 @@ class CommonTsetlinMachine():
 
 		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
-		self.update_hierarchy.prepare("PiPPPiPPPPPi")
+		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
 
 		self.update_weights = mod_update.get_function("update_weights")
-		self.update_weights.prepare("PiiPPPPi")
+		self.update_weights.prepare("PiiPPPPii")
 
 		self.evaluate_leaves = mod_update.get_function("evaluate_leaves")
 		self.evaluate_leaves.prepare("PPPiPPPi")
@@ -229,7 +235,7 @@ class CommonTsetlinMachine():
 		self.max_clause_output.prepare("iPP")
 
 		self.evaluate_final = mod_update.get_function("evaluate_final")
-		self.evaluate_final.prepare("iPPP")
+		self.evaluate_final.prepare("iPPPi")
 
 		self.rescale_final = mod_update.get_function("rescale_final")
 		self.rescale_final.prepare("iPP")
@@ -430,6 +436,22 @@ class CommonTsetlinMachine():
 			else:
 				raise ValueError("Unknown Node Type!")
 
+		if self.clause_sweep_range == None:
+			self.stop_clause == self.number_of_clauses
+		elif self.clause_sweep_range == 0:
+			self.stop_clause = 0
+		else:
+			cuda.memcpy_dtoh(self.clause_output, self.hierarchy_votes[self.depth-1])
+			match_counter = 0
+			for i in range(self.number_of_clauses):
+				if self.clause_output[i] > 0:
+					match_counter += 1
+					if match_counter >= self.clause_sweep_range:
+						break
+			self.stop_clause = i + 1
+
+		self.clause_sweep_range_distribution[self.stop_clause-1] += 1
+
 		# Adds up the votes from each clause (hierarchy root)
 		self.evaluate_final.prepared_call(
 			self.grid,
@@ -437,7 +459,8 @@ class CommonTsetlinMachine():
 			np.int32(self.number_of_outputs),
 			self.hierarchy_votes[self.depth-1],
 			self.clause_weights_gpu,
-			self.class_sum_gpu
+			self.class_sum_gpu,
+			np.int32(self.stop_clause)
 		)
 
 	def _fit(self, X, encoded_Y):
@@ -462,6 +485,7 @@ class CommonTsetlinMachine():
 		self.encode_X(X, encoded_X_hierarchy_training_gpu)
 		cuda.memcpy_htod(Y_gpu, encoded_Y)
 
+		self.clause_sweep_range_distribution = np.zeros(self.number_of_clauses)
 		for e in range(number_of_examples):
 			self.evaluate_hierarchy(encoded_X_hierarchy_training_gpu, e)
 
@@ -495,6 +519,7 @@ class CommonTsetlinMachine():
 				self.cuda_rng.state,
 				np.int32(self.number_of_outputs),
 				self.ta_state_hierarchy_gpu,
+				self.hierarchy_votes[self.depth-1],
 				self.clause_weights_gpu,
 				self.hierarchy_votes[0],
 				self.depth,
@@ -503,7 +528,8 @@ class CommonTsetlinMachine():
 				self.class_sum_gpu,
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
-				np.int32(e)
+				np.int32(e),
+				np.int32(self.stop_clause)
 			)
 
 			# Updates the clause weights
@@ -518,7 +544,8 @@ class CommonTsetlinMachine():
 					self.hierarchy_votes[self.depth-1],
 					self.class_sum_gpu,
 					Y_gpu,
-					np.int32(e)
+					np.int32(e),
+					np.int32(self.stop_clause)
 				)
 		
 		self.ta_state_hierarchy = None
@@ -825,6 +852,8 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -847,9 +876,11 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
+			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
-			q=q,
 			clause_weight_update_ratio=clause_weight_update_ratio,
 			literal_budget=literal_budget,
 			no_clipping=no_clipping,
@@ -890,6 +921,8 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 		self, number_of_clauses,
 		T,
 		s,
+		clause_sweep_range=None,
+		local_update_p=False,
 		q=1.0,
 		type_ia_ii_ratio_clauses=1.0,
 		type_ia_ii_ratio_weights=1.0,
@@ -915,6 +948,8 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -963,6 +998,8 @@ class MultiClassTsetlinMachine:
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -985,6 +1022,8 @@ class MultiClassTsetlinMachine:
 		self.number_of_clauses = number_of_clauses
 		self.T = T
 		self.s = s
+		self.clause_sweep_range = clause_sweep_range
+		self.local_update_p = local_update_p
 		self.q = q
 		self.type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses
 		self.type_ia_ii_ratio_weights=type_ia_ii_ratio_weights
@@ -1015,6 +1054,8 @@ class MultiClassTsetlinMachine:
 					self.number_of_clauses,
 					self.T,
 					self.s,
+					clause_sweep_range=self.clause_sweep_range,
+					local_update_p=self.local_update_p,
 					q=self.q,
 					type_ia_ii_ratio_clauses=self.type_ia_ii_ratio_clauses,
 					type_ia_ii_ratio_weights=self.type_ia_ii_ratio_weights,
@@ -1087,6 +1128,7 @@ class MultiClassTsetlinMachine:
 			self.tms[i].print_hierarchy(print_ta_state = print_ta_state)
 
 	def load(self, state_dict: dict):
+		# To be updated
 		self.number_of_outputs = state_dict['number_of_outputs']
 
 		self.tms = []
@@ -1103,6 +1145,8 @@ class TsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1134,6 +1178,8 @@ class TsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
@@ -1171,11 +1217,12 @@ class TsetlinMachine(CommonTsetlinMachine):
 
 		clause_precision = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
-			if (X_transformed[:,i] > 0).sum() > 0:
+			target_rows = (X_transformed[:,:i].sum(axis=1) <= (self.clause_sweep_range - 1))
+			if (X_transformed[target_rows][:,i] > 0).sum() > 0:
 				if self.get_clause_weight(i) >= 0:
-					clause_precision[i] = Y[X_transformed[:,i] > 0].sum() / (X_transformed[:,i] > 0).sum()
+					clause_precision[i] = Y[target_rows][X_transformed[target_rows][:,i] > 0].sum() / (X_transformed[target_rows][:,i] > 0).sum()
 				else:
-					clause_precision[i] = (1 - Y[X_transformed[:,i] > 0]).sum() / (X_transformed[:,i] > 0).sum()
+					clause_precision[i] = (1 - Y[target_rows][X_transformed[target_rows][:,i] > 0]).sum() / (X_transformed[target_rows][:,i] > 0).sum()
 			else:
 				clause_precision[i] = 0
 				
@@ -1186,10 +1233,17 @@ class TsetlinMachine(CommonTsetlinMachine):
 
 		clause_recall = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
+			target_rows = (X_transformed[:,:i].sum(axis=1) <= (self.clause_sweep_range - 1))
 			if self.get_clause_weight(i) >= 0:
-				clause_recall[i] = Y[X_transformed[:,i] > 0].sum() / Y.sum()
+				if Y[target_rows].sum() > 0:
+					clause_recall[i] = Y[target_rows][X_transformed[target_rows][:,i] > 0].sum() / Y[target_rows].sum()
+				else:
+					clause_recall[i] = 0.0
 			else:
-				clause_recall[i] = (1 - Y[X_transformed[:,i] > 0]).sum() / (1 - Y).sum()
+				if (1 - Y[target_rows]).sum() > 0:
+					clause_recall[i] = (1 - Y[target_rows][X_transformed[target_rows][:,i] > 0]).sum() / (1 - Y[target_rows]).sum()
+				else:
+					clause_recall[i] = 0.0
 
 		return clause_recall
 
@@ -1206,6 +1260,8 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=None,
+			local_update_p=False,
 			q=1.0,
 			type_ia_ii_ratio_clauses=1.0,
 			type_ia_ii_ratio_weights=1.0,
@@ -1228,6 +1284,8 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			number_of_clauses,
 			T,
 			s,
+			clause_sweep_range=clause_sweep_range,
+			local_update_p=local_update_p,
 			q=q,
 			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,

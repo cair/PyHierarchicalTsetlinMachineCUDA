@@ -76,6 +76,8 @@ def default_args(**kwargs):
 	parser.add_argument("--number-of-examples", default=10000, type=int)
 	parser.add_argument("--T", default=20, type=int)
 	parser.add_argument("--s", default=10.0, type=float)
+	parser.add_argument("--clause-sweep-range", default=None, type=int)
+	parser.add_argument('--local-update-p', action='store_true')
 	parser.add_argument("--q", default=1.0, type=float)
 	parser.add_argument("--type-ia-ii-ratio-clauses", default=1.0, type=float)
 	parser.add_argument("--type-ia-ii-ratio-weights", default=1.0, type=float)
@@ -127,7 +129,7 @@ args = default_args()
 
 config_dict = vars(args)
 
-ext_parts = [f"{v}" for v in config_dict.values()]
+ext_parts = [str(int(v)) if v is not None else "0" for v in config_dict.values()]
 raw_extension = "_".join(ext_parts)
 
 rng_data = np.random.default_rng(seed=args.data_seed)
@@ -276,6 +278,8 @@ for r in range(args.runs):
 			args.number_of_clauses * args.number_of_or_alternatives * args.number_of_or_alternatives_interior,
 			args.T,
 			args.s,
+			clause_sweep_range=args.clause_sweep_range,
+			local_update_p=args.local_update_p,
 			q=args.q,
 			type_ia_ii_ratio_clauses = args.type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights = args.type_ia_ii_ratio_weights,
@@ -299,6 +303,8 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			clause_sweep_range=args.clause_sweep_range,
+			local_update_p=args.local_update_p,
 			q=args.q,
 			type_ia_ii_ratio_clauses = args.type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights = args.type_ia_ii_ratio_weights,
@@ -325,6 +331,8 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			clause_sweep_range=args.clause_sweep_range,
+			local_update_p=args.local_update_p,
 			q=args.q,
 			type_ia_ii_ratio_clauses = args.type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights = args.type_ia_ii_ratio_weights,
@@ -351,6 +359,8 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			clause_sweep_range=args.clause_sweep_range,
+			local_update_p=args.local_update_p,
 			q=args.q,
 			type_ia_ii_ratio_clauses = args.type_ia_ii_ratio_clauses,
 			type_ia_ii_ratio_weights = args.type_ia_ii_ratio_weights,

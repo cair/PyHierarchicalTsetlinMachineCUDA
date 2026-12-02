@@ -476,14 +476,14 @@ code_update = """
 			}
 		}
 
-		__global__ void evaluate_final(int number_of_outputs, float *clause_output, int *clause_weights, float *class_sum)
+		__global__ void evaluate_final(int number_of_outputs, float *clause_output, int *clause_weights, float *class_sum, int stop_clause)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
 			// Add up the votes from each clause
 
-			for (int clause = index; clause < CLAUSES; clause += stride) {
+			for (int clause = index; clause < stop_clause; clause += stride) {
 				if (clause_output[clause]) {
 					for (int class_id = 0; class_id < number_of_outputs; ++class_id) {
 						#if BINARY_INFERENCE == 0
@@ -520,7 +520,7 @@ code_update = """
 		}
 
 		// Update state of Tsetlin Automata team
-		__global__ void update_hierarchy(curandState *state, int number_of_outputs, unsigned int *global_ta_state, int *clause_weights, float *component_output, int depth, int *hierarchy_structure_factors, int *hierarchy_structure_type, float *class_sum, int *X, int *y, int example)
+		__global__ void update_hierarchy(curandState *state, int number_of_outputs, unsigned int *global_ta_state, float *clause_output, int *clause_weights, float *component_output, int depth, int *hierarchy_structure_factors, int *hierarchy_structure_type, float *class_sum, int *X, int *y, int example, int stop_clause)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -539,7 +539,11 @@ code_update = """
 				int clause = clause_component / COMPONENTS;
 				int component = clause_component % COMPONENTS;
 
-				// Get state of current clause component
+				if (clause >= stop_clause) {
+					break;
+				}
+
+ 				// Get state of current clause component
 
 				int component_remainder = component;
 				int feature_chunk_base = 0;
@@ -565,7 +569,12 @@ code_update = """
 				unsigned int *ta_state = &global_ta_state[clause*TA_TEAMS*TA_CHUNKS_PER_LEAF*STATE_BITS + ta_chunk_base*STATE_BITS];
 
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
-					float local_class_sum = class_sum[class_id];
+					#if LOCAL_UPDATE_P
+						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
+					#else
+						float local_class_sum = class_sum[class_id];
+					#endif
+	
 					if (local_class_sum > THRESHOLD) {
 						local_class_sum = THRESHOLD;
 					} else if (local_class_sum < -THRESHOLD) {
@@ -580,7 +589,7 @@ code_update = """
 		}
 
 		// Update state of Tsetlin Automata team
-		__global__ void update_weights(curandState *state, int tm_type, int number_of_outputs, int *clause_weights, float *clause_output, float *class_sum, int *y, int example)
+		__global__ void update_weights(curandState *state, int tm_type, int number_of_outputs, int *clause_weights, float *clause_output, float *class_sum, int *y, int example, int stop_clause)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -588,9 +597,14 @@ code_update = """
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
 
-			for (unsigned long long clause = index; clause < CLAUSES; clause += stride) {
+			for (unsigned long long clause = index; clause < stop_clause; clause += stride) {
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
-					float local_class_sum = class_sum[class_id];
+					#if LOCAL_UPDATE_P
+						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
+					#else
+						float local_class_sum = class_sum[class_id];
+					#endif
+
 					if (local_class_sum > THRESHOLD) {
 						local_class_sum = THRESHOLD;
 					} else if (local_class_sum < -THRESHOLD) {
