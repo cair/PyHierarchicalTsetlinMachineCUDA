@@ -435,7 +435,7 @@ class CommonTsetlinMachine():
 			if self.clause_output[i] > 0:
 				match_counter += 1
 
-				if match_counter >= 1:
+				if match_counter >= 3:
 					break
 		self.stop_clause = i
 
