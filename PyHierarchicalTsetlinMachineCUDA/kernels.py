@@ -569,7 +569,7 @@ code_update = """
 				unsigned int *ta_state = &global_ta_state[clause*TA_TEAMS*TA_CHUNKS_PER_LEAF*STATE_BITS + ta_chunk_base*STATE_BITS];
 
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
-					float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
+					float local_class_sum = class_sum[class_id]; //clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
 					if (local_class_sum > THRESHOLD) {
 						local_class_sum = THRESHOLD;
 					} else if (local_class_sum < -THRESHOLD) {
@@ -594,7 +594,7 @@ code_update = """
 
 			for (unsigned long long clause = index; clause < stop_clause; clause += stride) {
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
-					float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
+					float local_class_sum = class_sum[class_id]; //clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
 					if (local_class_sum > THRESHOLD) {
 						local_class_sum = THRESHOLD;
 					} else if (local_class_sum < -THRESHOLD) {
