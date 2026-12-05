@@ -1319,8 +1319,8 @@ class TsetlinMachineChain:
 					self.number_of_clauses,
 					self.T,
 					self.s,
-					clause_sweep_range=clause_sweep_range,
-					local_update_p=local_update_p,
+					clause_sweep_range=self.clause_sweep_range,
+					local_update_p=self.local_update_p,
 					q=self.q,
 					type_ia_ii_ratio_clauses=self.type_ia_ii_ratio_clauses,
 					type_ia_ii_ratio_weights=self.type_ia_ii_ratio_weights,
@@ -1351,6 +1351,8 @@ class TsetlinMachineChain:
 			class_sums_pruned = self.tms[i].score(pruned_X)
 			pruned_X = pruned_X[class_sums_pruned==0]
 			pruned_encoded_Y = pruned_encoded_Y[class_sums_pruned==0]
+			if pruned_X.shape[0] == 0:
+				break
 
 		return
 
