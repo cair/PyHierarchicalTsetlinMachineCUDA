@@ -130,7 +130,7 @@ args = default_args()
 
 config_dict = vars(args)
 
-ext_parts = [f"{v}" for v in config_dict.values()]
+ext_parts = [str(int(v)) if v is not None else "0" for v in config_dict.values()]
 raw_extension = "_".join(ext_parts)
 
 rng_data = np.random.default_rng(seed=args.data_seed)
