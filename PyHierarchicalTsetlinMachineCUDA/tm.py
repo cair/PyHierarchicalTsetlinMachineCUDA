@@ -1257,6 +1257,152 @@ class TsetlinMachine(CommonTsetlinMachine):
 	def predict(self, X):
 		return (self.score(X) >= 0).astype(np.int32)
 
+class TsetlinMachineChain:
+	def __init__(
+			self,
+			number_of_tsetlin_machines,
+			number_of_clauses,
+			T,
+			s,
+			clause_sweep_range=None,
+			local_update_p=False,
+			q=1.0,
+			type_ia_ii_ratio_clauses=1.0,
+			type_ia_ii_ratio_weights=1.0,
+			clause_weight_update_ratio=1.0,
+			literal_budget=None,
+			no_clipping=False,
+			constant_update_p=False,
+			binary_inference=False,
+			and_group_normalization=False,
+			weighted_clauses=False,
+			hierarchy_structure=((AND_GROUP, 1)),
+			boost_true_positive_feedback=True,
+			number_of_state_bits=8,
+			append_negated=True,
+			grid=(16*13,1,1),
+			block=(128,1,1),
+			seed=None
+			):
+
+		self.number_of_tsetlin_machines = number_of_tsetlin_machines
+		self.number_of_clauses = number_of_clauses
+		self.T = T
+		self.s = s
+		self.clause_sweep_range=clause_sweep_range
+		self.local_update_p=local_update_p
+		self.q = q
+		self.type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses
+		self.type_ia_ii_ratio_weights=type_ia_ii_ratio_weights
+		self.clause_weight_update_ratio=clause_weight_update_ratio
+		self.literal_budget = literal_budget
+		self.no_clipping = no_clipping
+		self.constant_update_p = constant_update_p
+		self.binary_inference = binary_inference
+		self.and_group_normalization = and_group_normalization
+		self.weighted_clauses = weighted_clauses
+		self.hierarchy_structure = hierarchy_structure
+		self.boost_true_positive_feedback = boost_true_positive_feedback
+		self.number_of_state_bits = number_of_state_bits
+		self.append_negated = append_negated
+		self.grid = grid
+		self.block = block
+		self.seed = np.random.randint(1, 2**30) if seed is None else seed
+
+		self.configured = False
+
+	def fit(self, X, Y):
+		if not self.configured:
+			self.tms = []
+			for i in range(self.number_of_tsetlin_machines):
+				self.tms.append(TsetlinMachine(
+					self.number_of_clauses,
+					self.T,
+					self.s,
+					clause_sweep_range=clause_sweep_range,
+					local_update_p=local_update_p,
+					q=self.q,
+					type_ia_ii_ratio_clauses=self.type_ia_ii_ratio_clauses,
+					type_ia_ii_ratio_weights=self.type_ia_ii_ratio_weights,
+					clause_weight_update_ratio=self.clause_weight_update_ratio,
+					literal_budget=self.literal_budget,
+					no_clipping=self.no_clipping,
+					constant_update_p=self.constant_update_p,
+					binary_inference=self.binary_inference,
+					and_group_normalization=self.and_group_normalization,
+					weighted_clauses=self.weighted_clauses,
+					hierarchy_structure=self.hierarchy_structure,
+					boost_true_positive_feedback=self.boost_true_positive_feedback,
+					number_of_state_bits=self.number_of_state_bits,
+					append_negated=self.append_negated,
+					grid=self.grid,
+					block=self.block,
+					seed=self.seed+i
+				))
+
+			self.configured = True
+
+		encoded_Y = np.empty(Y.shape[0], dtype = np.int32)
+
+		pruned_X = X
+		pruned_encoded_Y = Y
+		for i in range(self.number_of_tsetlin_machines):
+			self.tms[i].fit(pruned_X, pruned_encoded_Y)
+			class_sums_pruned = self.tms[i].score(pruned_X)
+			pruned_X = pruned_X[class_sums_pruned==0]
+			pruned_encoded_Y = pruned_encoded_Y[class_sums_pruned==0]
+
+		return
+
+	def score(self, X):
+		class_sums = np.zeros(X.shape[0], dtype=np.float32)
+		for i in range(self.number_of_tsetlin_machines):
+			mask = (class_sums == 0)
+			class_sums[mask] = self.tms[i].score(X[mask])
+			print(i, mask.sum())
+		
+		mask = (class_sums == 0)
+		print(mask.sum())
+		return class_sums
+
+	def predict(self, X):
+		return (self.score(X) >= 0).astype(np.int32)
+
+	def save(self) -> dict:
+		return {
+			'number_of_outputs': self.number_of_outputs,
+			'tms': [t.save() for t in self.tms],
+			'params': {
+				'number_of_clauses': self.number_of_clauses,
+				'T': self.T,
+				's': self.s,
+				'q': self.q,
+				'weighted_clauses': self.weighted_clauses,
+				'hierarchy_structure': self.hierarchy_structure,
+				'boost_true_positive_feedback': self.boost_true_positive_feedback,
+				'number_of_state_bits': self.number_of_state_bits,
+				'append_negated': self.append_negated,
+				'grid': self.grid,
+				'block': self.block,
+			},
+		}
+
+	def print_hierarchy(self, print_ta_state=False):
+		for i in range(self.number_of_outputs):
+			print("\nCLASS %d\n" % (i,))
+			self.tms[i].print_hierarchy(print_ta_state = print_ta_state)
+
+	def load(self, state_dict: dict):
+		self.number_of_outputs = state_dict['number_of_outputs']
+
+		self.tms = []
+		for tm_state in state_dict['tms']:
+			t = TsetlinMachine(self.number_of_clauses, self.T, self.s, weighted_clauses=self.weighted_clauses, hierarchy_structure=self.hierarchy_structure, q=self.q, boost_true_positive_feedback=self.boost_true_positive_feedback, number_of_state_bits=self.number_of_state_bits, append_negated=self.append_negated, grid=self.grid, block=self.block)
+			t.load(tm_state)
+			self.tms.append(t)
+
+		self.configured = True
+
 class RegressionTsetlinMachine(CommonTsetlinMachine):
 	def __init__(
 			self,
