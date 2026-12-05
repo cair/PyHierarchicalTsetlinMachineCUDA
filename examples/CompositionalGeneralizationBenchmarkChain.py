@@ -77,6 +77,8 @@ def default_args(**kwargs):
 	parser.add_argument("--number-of-examples", default=10000, type=int)
 	parser.add_argument("--T", default=20, type=int)
 	parser.add_argument("--s", default=10.0, type=float)
+	parser.add_argument("--clause-sweep-range", default=None, type=int)
+	parser.add_argument('--local-update-p', action='store_true')
 	parser.add_argument("--q", default=1.0, type=float)
 	parser.add_argument("--type-ia-ii-ratio-clauses", default=1.0, type=float)
 	parser.add_argument("--type-ia-ii-ratio-weights", default=1.0, type=float)
