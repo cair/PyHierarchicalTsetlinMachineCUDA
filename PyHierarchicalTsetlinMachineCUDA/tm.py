@@ -1264,6 +1264,8 @@ class TsetlinMachineChain:
 			number_of_clauses,
 			T,
 			s,
+			confidence_threshold = 0.0,
+			chain_aggregation = "add",
 			clause_sweep_range=None,
 			local_update_p=False,
 			q=1.0,
@@ -1289,6 +1291,10 @@ class TsetlinMachineChain:
 		self.number_of_clauses = number_of_clauses
 		self.T = T
 		self.s = s
+		self.confidence_threshold = confidence_threshold
+		self.chain_aggregation = chain_aggregation
+		if chain_aggregation not in ("replace", "add"):
+			raise ValueError("chain_aggregation must be 'replace' or 'add'")
 		self.clause_sweep_range=clause_sweep_range
 		self.local_update_p=local_update_p
 		self.q = q
@@ -1344,27 +1350,33 @@ class TsetlinMachineChain:
 
 		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		for i in range(self.number_of_tsetlin_machines):
-			mask = (class_sums == 0)
+			mask = (np.abs(class_sums) <= self.confidence_threshold * self.T)
 
 			if not mask.any():
 				break
 			
 			self.tms[i].fit(X[mask], Y[mask])
-			class_sums[mask] = self.tms[i].score(X[mask])
 
+			if self.chain_aggregation == "replace":
+				class_sums[mask] = self.tms[i].score(X[mask])
+			elif self.chain_aggregation == "add":
+				class_sums[mask] += self.tms[i].score(X[mask])
 		return
 
 	def score(self, X):
 		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		for i in range(self.number_of_tsetlin_machines):
-			mask = (class_sums == 0)
+			mask = (np.abs(class_sums) <= self.confidence_threshold * self.T)
 			if not mask.any() or self.tms[i].first:
 				break
 
 			print(mask.sum())
 
-			class_sums[mask] = self.tms[i].score(X[mask])
-		
+			if self.chain_aggregation == "replace":
+				class_sums[mask] = self.tms[i].score(X[mask])
+			elif self.chain_aggregation == "add":
+				class_sums[mask] += class_sums[mask] + self.tms[i].score(X[mask])
+
 		mask = (class_sums == 0)
 		print(mask.sum())
 		return class_sums
