@@ -1264,7 +1264,7 @@ class TsetlinMachineChain:
 			number_of_clauses,
 			T,
 			s,
-			confidence_threshold = 0.0,
+			confidence_threshold = 0,
 			chain_aggregation = "add",
 			clause_sweep_range=None,
 			local_update_p=False,
@@ -1350,7 +1350,7 @@ class TsetlinMachineChain:
 
 		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		for i in range(self.number_of_tsetlin_machines):
-			mask = (np.abs(class_sums) <= self.confidence_threshold * self.T)
+			mask = (np.abs(class_sums) <= self.confidence_threshold)
 
 			if not mask.any():
 				break

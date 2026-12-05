@@ -77,7 +77,7 @@ def default_args(**kwargs):
 	parser.add_argument("--number-of-examples", default=10000, type=int)
 	parser.add_argument("--T", default=20, type=int)
 	parser.add_argument("--s", default=10.0, type=float)
-	parser.add_argument("--confidence-threshold", default=0.0, type=float)
+	parser.add_argument("--confidence-threshold", default=0, type=int)
 	parser.add_argument("--chain-aggregation", default="add", type=str)
 	parser.add_argument("--clause-sweep-range", default=None, type=int)
 	parser.add_argument('--local-update-p', action='store_true')
