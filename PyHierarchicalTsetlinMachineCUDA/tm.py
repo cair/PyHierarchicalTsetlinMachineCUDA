@@ -1370,15 +1370,11 @@ class TsetlinMachineChain:
 			if not mask.any() or self.tms[i].first:
 				break
 
-			print(mask.sum())
-
 			if self.chain_aggregation == "replace":
 				class_sums[mask] = self.tms[i].score(X[mask])
 			elif self.chain_aggregation == "add":
 				class_sums[mask] += self.tms[i].score(X[mask])
 
-		mask = (class_sums == 0)
-		print(mask.sum())
 		return class_sums
 
 	def predict(self, X):
