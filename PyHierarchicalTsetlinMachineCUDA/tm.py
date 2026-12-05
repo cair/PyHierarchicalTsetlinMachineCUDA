@@ -1366,7 +1366,7 @@ class TsetlinMachineChain:
 	def score(self, X):
 		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		for i in range(self.number_of_tsetlin_machines):
-			mask = (np.abs(class_sums) <= self.confidence_threshold * self.T)
+			mask = (np.abs(class_sums) <= self.confidence_threshold)
 			if not mask.any() or self.tms[i].first:
 				break
 
@@ -1375,7 +1375,7 @@ class TsetlinMachineChain:
 			if self.chain_aggregation == "replace":
 				class_sums[mask] = self.tms[i].score(X[mask])
 			elif self.chain_aggregation == "add":
-				class_sums[mask] += class_sums[mask] + self.tms[i].score(X[mask])
+				class_sums[mask] += self.tms[i].score(X[mask])
 
 		mask = (class_sums == 0)
 		print(mask.sum())
