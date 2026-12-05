@@ -1360,6 +1360,9 @@ class TsetlinMachineChain:
 		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		for i in range(self.number_of_tsetlin_machines):
 			mask = (class_sums == 0)
+			if not mask.any() or self.tms[i].first:
+				break
+
 			class_sums[mask] = self.tms[i].score(X[mask])
 			print(i, mask.sum())
 		
