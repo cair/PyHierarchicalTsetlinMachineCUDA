@@ -1342,17 +1342,15 @@ class TsetlinMachineChain:
 
 			self.configured = True
 
-		encoded_Y = np.empty(Y.shape[0], dtype = np.int32)
-
-		pruned_X = X
-		pruned_encoded_Y = Y
+		class_sums = np.zeros(X.shape[0], dtype=np.float32)
 		for i in range(self.number_of_tsetlin_machines):
-			self.tms[i].fit(pruned_X, pruned_encoded_Y)
-			class_sums_pruned = self.tms[i].score(pruned_X)
-			pruned_X = pruned_X[class_sums_pruned==0]
-			pruned_encoded_Y = pruned_encoded_Y[class_sums_pruned==0]
-			if pruned_X.shape[0] == 0:
+			mask = (class_sums == 0)
+
+			if not mask.any():
 				break
+			
+			self.tms[i].fit(X[mask], Y[mask])
+			class_sums[mask] = self.tms[i].score(X[mask])
 
 		return
 
