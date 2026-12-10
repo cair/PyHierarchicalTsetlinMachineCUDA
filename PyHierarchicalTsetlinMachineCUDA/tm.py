@@ -382,8 +382,7 @@ class CommonTsetlinMachine():
 
 	def evaluate_hierarchy(self, encoded_X_hierarchy, e):
 		# Initializes class sums to zero
-		class_sum = np.zeros(self.number_of_outputs, dtype=np.float32)
-		cuda.memcpy_htod(self.class_sum_gpu, class_sum)
+		cuda.memset_d32(self.class_sum_gpu, 0, self.number_of_outputs)
 
 		# Evaluates all the hierarchy leaves in parallel
 		self.evaluate_leaves.prepared_call(
