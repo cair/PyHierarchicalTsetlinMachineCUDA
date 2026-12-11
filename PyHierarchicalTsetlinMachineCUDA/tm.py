@@ -265,6 +265,8 @@ class CommonTsetlinMachine():
 		mod_encode = SourceModule(kernels.code_encode, no_extern_c=True)
 		self.prepare_encode_hierarchy = mod_encode.get_function("prepare_encode_hierarchy")
 		self.encode_hierarchy = mod_encode.get_function("encode_hierarchy")
+		self.select_rows = mod_encode.get_function("select_rows")
+		self.select_rows.prepare("PPPii")
 
 		mod_clauses = SourceModule(parameters + kernels.code_clauses, no_extern_c=True)
 		self.kernel_get_ta_states = mod_clauses.get_function("get_ta_states")
@@ -273,9 +275,14 @@ class CommonTsetlinMachine():
 		number_of_examples = X.shape[0]
 
 		# Allocates GPU memory for input data
-		Xm = np.ascontiguousarray(X.flatten()).astype(np.uint32)
-		X_gpu = cuda.mem_alloc(Xm.nbytes)
-		cuda.memcpy_htod(X_gpu, Xm)
+		if isinstance(X, GPUArray):
+			if X.dtype != np.uint32 or not X.flags.c_contiguous:
+				raise ValueError("GPU input must be a contiguous uint32 array")
+			X_gpu = X
+		else:
+			Xm = np.ascontiguousarray(X.flatten()).astype(np.uint32)
+			X_gpu = cuda.mem_alloc(Xm.nbytes)
+			cuda.memcpy_htod(X_gpu, Xm)
 
 		# Prepares for leaf encoding of the input data
 		self.prepare_encode_hierarchy(X_gpu, encoded_X_hierarchy_gpu, np.int32(self.number_of_literal_chunks), np.int32(number_of_examples), grid=self.grid, block=self.block)
@@ -1047,6 +1054,13 @@ class MultiClassTsetlinMachine:
 		self.configured = False
 
 	def fit(self, X, Y):
+		"""Accept a uint32 GPUArray to reuse resident images across fits."""
+		if isinstance(X, GPUArray):
+			if X.dtype != np.uint32 or not X.flags.c_contiguous:
+				raise ValueError("GPU input must be a contiguous uint32 array")
+			if X.ndim != 2 or Y.ndim != 1 or X.shape[0] != Y.shape[0]:
+				raise ValueError("GPU input must have shape (samples, features) and match Y")
+
 		self.number_of_outputs = int(np.max(Y) + 1)
 
 		if not self.configured:
@@ -1082,17 +1096,23 @@ class MultiClassTsetlinMachine:
 		encoded_Y = np.empty(Y.shape[0], dtype = np.int32)
 
 		for i in range(self.number_of_outputs):
-			target_X = X[Y==i]
+			target_index = np.flatnonzero(Y == i)
+			not_target_index = np.flatnonzero(Y != i)
+			selected = np.random.rand(not_target_index.size) <= 1.0/(self.number_of_outputs - 1)
 
-			not_target_X = X[Y!=i]
-			not_target_index = np.random.rand(not_target_X.shape[0]) <= 1.0/(self.number_of_outputs - 1)
-
-			balanced_X = np.vstack((target_X, not_target_X[not_target_index,:]))
-			balanced_Y = np.hstack((np.ones(target_X.shape[0]), np.zeros(not_target_X.shape[0])))
-			index = np.arange(balanced_X.shape[0])
+			balanced_index = np.hstack((target_index, not_target_index[selected]))
+			balanced_Y = np.hstack((np.ones(target_index.size), np.zeros(np.count_nonzero(selected))))
+			index = np.arange(balanced_index.size)
 			np.random.shuffle(index)
 
-			self.tms[i].fit(balanced_X[index], balanced_Y[index])
+			if isinstance(X, GPUArray):
+				rows = gpuarray.to_gpu(balanced_index[index].astype(np.uint64))
+				selected_X = gpuarray.empty((balanced_index.size, X.shape[1]), dtype=np.uint32)
+				self.tms[i].select_rows.prepared_call((self.grid[0], 1, 1), (self.block[0], 1, 1),
+					X.gpudata, rows.gpudata, selected_X.gpudata, np.int32(X.shape[1]), np.int32(balanced_index.size))
+				self.tms[i].fit(selected_X, balanced_Y[index])
+			else:
+				self.tms[i].fit(X[balanced_index[index]], balanced_Y[index])
 		return
 
 	def score(self, X):

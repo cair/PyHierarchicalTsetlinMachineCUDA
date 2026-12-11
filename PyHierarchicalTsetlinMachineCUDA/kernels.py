@@ -671,6 +671,15 @@ code_encode = """
 
 	extern "C"
     {
+		__global__ void select_rows(const unsigned int *X, const unsigned long long *rows, unsigned int *selected_X, int columns, int number_of_rows)
+		{
+			for (int row = blockIdx.x; row < number_of_rows; row += gridDim.x) {
+				for (int column = threadIdx.x; column < columns; column += blockDim.x) {
+					selected_X[(unsigned long long)row * columns + column] = X[(unsigned long long)rows[row] * columns + column];
+				}
+			}
+		}
+
 		__global__ void prepare_encode_hierarchy(unsigned int *X, unsigned int *encoded_X, int number_of_literal_chunks, int number_of_examples)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
