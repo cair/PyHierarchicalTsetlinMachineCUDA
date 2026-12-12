@@ -19,6 +19,7 @@
 # SOFTWARE.
 
 from collections import deque
+import ctypes
 import numpy as np
 
 import PyHierarchicalTsetlinMachineCUDA.kernels as kernels
@@ -26,7 +27,7 @@ import PyHierarchicalTsetlinMachineCUDA.kernels as kernels
 import pycuda.curandom as curandom
 import pycuda.driver as cuda
 import pycuda.autoprimaryctx
-from pycuda.compiler import SourceModule
+from pycuda.compiler import SourceModule, compile as cuda_compile
 from pycuda import gpuarray
 from pycuda.gpuarray import GPUArray 
 import sys
@@ -42,6 +43,116 @@ OR_GROUP_CONVOLUTION = 4
 VANILLA_TM = 0
 WEIGHTED_TM = 1
 COALESCED_TM = 2
+
+class _TreeTrainer:
+	"""One block per learner for non-convolutional AND/OR trees."""
+	def __init__(self, source, tm, owners, slots, device):
+		self.capacity = 0
+		self.threads = (owners + slots - 1) // slots
+		offsets = [0]
+		for size in tm.hierarchy_size[1:]:
+			offsets.append(offsets[-1] + tm.number_of_clauses * size)
+		if 4 * (offsets[-1] + 1) > device.max_shared_memory_per_block:
+			return
+		# All intermediate products and sums must be exact integers in float32.
+		bound = 1
+		for op, factor in tm.hierarchy_structure[1:]:
+			factor = int(factor)
+			if op in (AND_GROUP, AND_ALTERNATIVES):
+				if bound > 1 and factor > 24:
+					return
+				bound **= factor
+			else:
+				bound *= factor
+			if bound > 1 << 24:
+				return
+
+		source += "\n#define THREADS %d\n#define SLOTS %d\n#define VOTES %d\n" % (self.threads, slots, offsets[-1])
+		for name, values in (("op", tm.hierarchy_structure_type), ("factor", tm.hierarchy_structure_factors),
+				("offset", offsets)):
+			source += "__constant__ int %s[] = {%s};\n" % (name, ", ".join(map(str, values)))
+		module = SourceModule(source + kernels.code_train_tree, no_extern_c=True)
+		self.kernel = module.get_function("train_tree")
+		self.kernel.prepare("PPPPPPPPii")
+		self.capacity = device.multiprocessor_count
+
+	def launch(self, tm, X, Y, rows, completed, stream, learners):
+		self.kernel.prepared_async_call((1, 1, 1), (self.threads, 1, 1), stream,
+			tm.cuda_rng.state, tm.ta_state_hierarchy_gpu, tm.clause_weights_gpu,
+			tm.vote_ptrs.gpudata, tm.class_sum_gpu, X, Y, completed, rows, tm.tm_type)
+
+
+class _FlatTrainer:
+	"""Cooperative launch and occupancy queries absent from PyCUDA."""
+	def _call(self, name, *args):
+		error = getattr(self.driver, name)(*args)
+		if error:
+			raise RuntimeError("%s failed with CUDA error %d" % (name, error))
+
+	def __init__(self, source, clauses):
+		self.driver = ctypes.WinDLL("nvcuda.dll") if sys.platform == "win32" else ctypes.CDLL("libcuda.so.1")
+		device, supported = ctypes.c_int(), ctypes.c_int()
+		self.capacity = 0
+		self.shapes = {}
+		self._call("cuCtxGetDevice", ctypes.byref(device))
+		self._call("cuDeviceGetAttribute", ctypes.byref(supported), 95, device)  # COOPERATIVE_LAUNCH
+		if not supported.value:
+			return
+
+		self.module, self.kernel = ctypes.c_void_p(), ctypes.c_void_p()
+		self._call("cuModuleLoadData", ctypes.byref(self.module), cuda_compile(source, no_extern_c=True))
+		self._call("cuModuleGetFunction", ctypes.byref(self.kernel), self.module, b"train_flat")
+		self.sms = cuda.Context.get_device().multiprocessor_count
+		maximum, active = ctypes.c_int(), ctypes.c_int()
+		self._call("cuFuncGetAttribute", ctypes.byref(maximum), 0, self.kernel)  # MAX_THREADS_PER_BLOCK
+		width = cuda.Context.get_device().warp_size
+		while width <= maximum.value:
+			blocks = (clauses + width - 1) // width
+			self._call("cuOccupancyMaxActiveBlocksPerMultiprocessor", ctypes.byref(active),
+				self.kernel, width, ctypes.c_size_t(0))
+			capacity = self.sms * active.value // blocks
+			if capacity:
+				self.shapes[blocks, width] = capacity
+			width *= 2
+		self.capacity = max(self.shapes.values(), default=0)
+
+	def __del__(self):
+		if getattr(self, "module", None):
+			self.driver.cuModuleUnload(self.module)
+
+	def launch(self, tm, X, Y, rows, completed, stream, learners):
+		# Spread the group across the SMs, subject to cooperative residency.
+		shapes = [s for s, capacity in self.shapes.items() if capacity >= learners]
+		blocks, width = min(shapes, key=lambda s: abs(s[0] * learners - self.sms))
+		ptrs = (tm.cuda_rng.state, tm.ta_state_hierarchy_gpu, tm.clause_weights_gpu,
+			*tm.hierarchy_votes, tm.class_sum_gpu, X, Y, completed)
+		args = [ctypes.c_void_p(int(p)) for p in ptrs] + [ctypes.c_int(rows), ctypes.c_int(tm.tm_type)]
+		params = (ctypes.c_void_p * len(args))(*(ctypes.addressof(a) for a in args))
+		self._call("cuLaunchCooperativeKernel", self.kernel, blocks, 1, 1, width, 1, 1,
+			0, ctypes.c_void_p(stream.handle), params)
+
+
+def _train_group(pending):
+	# All encoding and uploads precede training. Keep each learner's
+	# buffers alive until its independent stream has completed.
+	ready = cuda.Event()
+	ready.record()
+	streams = [cuda.Stream(flags=1) for _ in pending]
+	try:
+		for (tm, X, Y, rows, completed), stream in zip(pending, streams):
+			stream.wait_for_event(ready)
+			tm.trainer.launch(tm, X, Y, rows, completed, stream, len(pending))
+	finally:
+		for stream in streams:
+			stream.synchronize()
+	for tm, X, Y, rows, completed in pending:
+		count = np.empty(1, np.int32)
+		cuda.memcpy_dtoh(count, completed)
+		tm.stop_clause = tm.number_of_clauses
+		tm.clause_sweep_range_distribution[-1] = count[0]
+		tm._train_rows(X, Y, rows, int(count[0]))
+	pending.clear()
+
 
 class CommonTsetlinMachine():
 
@@ -224,7 +335,34 @@ class CommonTsetlinMachine():
 		self.prepare_weights = mod_prepare.get_function("prepare_weights")
 		self.prepare_hierarchy = mod_prepare.get_function("prepare_hierarchy")
 
-		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
+		source = parameters + kernels.code_header + kernels.code_update
+		mod_update = SourceModule(source, no_extern_c=True)
+		self.trainer = None
+		device = cuda.Context.get_device()
+		owners = self.number_of_clauses * self.hierarchy_size[1]
+		# Independent leaves must retain their original RNG indices. Bound
+		# per-thread state for both kernels, including multi-slot trees.
+		slots = (owners + device.max_threads_per_block - 1) // device.max_threads_per_block
+		flat = self.depth == 2 and self.hierarchy_size[1] == 1 and owners >= 32
+		words = self.number_of_literal_chunks_per_leaf * self.number_of_state_bits
+		if (isinstance(self, TsetlinMachine) and self.depth >= 2 and words * (1 if flat else slots) <= 1024
+				and not self.and_group_normalization and self.clause_sweep_range == self.number_of_clauses
+				and self.grid[1:] == self.block[1:] == (1, 1)
+				and 0 < owners <= self.block[0] * self.grid[0] and not device.kernel_exec_timeout
+				and self.number_of_ta_teams == self.hierarchy_size[1]
+				and all(op in (AND_GROUP, OR_GROUP, AND_ALTERNATIVES, OR_ALTERNATIVES) and n > 0
+					for op, n in self.hierarchy_structure[1:])):
+			source += kernels.code_training
+			try:
+				if flat:
+					self.trainer = _FlatTrainer(source + kernels.code_train_flat, owners)
+				else:
+					self.trainer = _TreeTrainer(source, self, owners, slots, device)
+				if self.trainer and not self.trainer.capacity:
+					self.trainer = None
+			except (OSError, AttributeError, cuda.CompileError):
+				pass  # Keep the original kernels if the fast path is unavailable.
+
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
 		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
 
@@ -280,7 +418,7 @@ class CommonTsetlinMachine():
 				raise ValueError("GPU input must be a contiguous uint32 array")
 			X_gpu = X
 		else:
-			Xm = np.ascontiguousarray(X.flatten()).astype(np.uint32)
+			Xm = np.ascontiguousarray(X, dtype=np.uint32)
 			X_gpu = cuda.mem_alloc(Xm.nbytes)
 			cuda.memcpy_htod(X_gpu, Xm)
 
@@ -296,6 +434,8 @@ class CommonTsetlinMachine():
 		for d in range(1, self.depth):
 			self.hierarchy_votes.append(cuda.mem_alloc(self.number_of_clauses*int(self.hierarchy_size[d])*4))
 		self.hierarchy_votes.append(cuda.mem_alloc(self.number_of_clauses*4))
+		if isinstance(self.trainer, _TreeTrainer):
+			self.vote_ptrs = gpuarray.to_gpu(np.array([int(v) for v in self.hierarchy_votes], np.uint64))
 		self.clause_output = np.empty(self.number_of_clauses, dtype=np.float32)
 
 		# GPU memory for storing hierarchy structure
@@ -471,7 +611,7 @@ class CommonTsetlinMachine():
 			np.int32(self.stop_clause)
 		)
 
-	def _fit(self, X, encoded_Y):
+	def _fit(self, X, encoded_Y, pending=None):
 		if self.number_of_features_hierarchy != X.shape[1]:
 			print("The number of features spanned by hierarchy does not align with the input data.")
 			sys.exit(-1)
@@ -494,7 +634,17 @@ class CommonTsetlinMachine():
 		cuda.memcpy_htod(Y_gpu, encoded_Y)
 
 		self.clause_sweep_range_distribution = np.zeros(self.number_of_clauses)
-		for e in range(number_of_examples):
+		if self.trainer is not None and number_of_examples and self.clause_sweep_range == self.number_of_clauses:
+			job = (self, encoded_X_hierarchy_training_gpu, Y_gpu, number_of_examples, cuda.mem_alloc(4))
+			if pending is None:
+				_train_group([job])
+			else:
+				pending.append(job)
+		else:
+			self._train_rows(encoded_X_hierarchy_training_gpu, Y_gpu, number_of_examples, 0)
+
+	def _train_rows(self, encoded_X_hierarchy_training_gpu, Y_gpu, number_of_examples, start):
+		for e in range(start, number_of_examples):
 			self.evaluate_hierarchy(encoded_X_hierarchy_training_gpu, e)
 
 			# Propagates the root value and any intermittent node values back to the leaves.
@@ -1093,8 +1243,8 @@ class MultiClassTsetlinMachine:
 
 			self.configured = True
 
-		encoded_Y = np.empty(Y.shape[0], dtype = np.int32)
-
+		pending = []
+		headroom = 0
 		for i in range(self.number_of_outputs):
 			target_index = np.flatnonzero(Y == i)
 			not_target_index = np.flatnonzero(Y != i)
@@ -1105,14 +1255,33 @@ class MultiClassTsetlinMachine:
 			index = np.arange(balanced_index.size)
 			np.random.shuffle(index)
 
+			tm = self.tms[i]
+			if tm.trainer is not None:
+				# Reserve the next gather, encoded data, labels and initial model state.
+				words = balanced_index.size * (X.shape[1] + tm.number_of_literal_chunks + 3)
+				if tm.first:
+					state = tm.number_of_ta_teams * tm.number_of_literal_chunks_per_leaf * tm.number_of_state_bits
+					words += tm.number_of_clauses * (state + sum(tm.hierarchy_size[1:]) + tm.hierarchy_size[1] + 1)
+				free = cuda.mem_get_info()[0]
+				if pending and (4 * words + headroom > free or len(pending) >= tm.trainer.capacity):
+					_train_group(pending)
+					free = cuda.mem_get_info()[0]
+
 			if isinstance(X, GPUArray):
 				rows = gpuarray.to_gpu(balanced_index[index].astype(np.uint64))
 				selected_X = gpuarray.empty((balanced_index.size, X.shape[1]), dtype=np.uint32)
-				self.tms[i].select_rows.prepared_call((self.grid[0], 1, 1), (self.block[0], 1, 1),
+				tm.select_rows.prepared_call((self.grid[0], 1, 1), (self.block[0], 1, 1),
 					X.gpudata, rows.gpudata, selected_X.gpudata, np.int32(X.shape[1]), np.int32(balanced_index.size))
-				self.tms[i].fit(selected_X, balanced_Y[index])
 			else:
-				self.tms[i].fit(X[balanced_index[index]], balanced_Y[index])
+				selected_X = X[balanced_index[index]]
+			tm._fit_binary(selected_X, balanced_Y[index], pending)
+			if tm.trainer is not None:
+				headroom = max(headroom, free - cuda.mem_get_info()[0] - 4 * words)
+			del selected_X
+			if isinstance(X, GPUArray):
+				del rows
+		if pending:
+			_train_group(pending)
 		return
 
 	def score(self, X):
@@ -1221,6 +1390,9 @@ class TsetlinMachine(CommonTsetlinMachine):
 			)
 
 	def fit(self, X, Y):
+		self._fit_binary(X, Y, None)
+
+	def _fit_binary(self, X, Y, pending):
 		X = X.reshape(X.shape[0], X.shape[1], 1)
 
 		self.number_of_outputs = 1
@@ -1230,7 +1402,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 		
 		encoded_Y = np.where(Y == 1, self.T, -self.T).astype(np.int32)
 
-		self._fit(X, encoded_Y)
+		self._fit(X, encoded_Y, pending)
 
 		return
 
