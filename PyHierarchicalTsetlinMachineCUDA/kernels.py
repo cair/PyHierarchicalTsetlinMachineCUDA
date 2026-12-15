@@ -41,6 +41,16 @@ code_header = """
 code_update = """
 	extern "C"
     {
+		// Optional feedback statistics, switched on from Python (enable_feedback_statistics).
+		// Counted per clause component (leaf) and output, for each feedback event:
+		//  0: Type Ia eligible (p > 0)           1: of which shared (divisor > 1)
+		//  2: Type Ia applied                    3: of which shared (divisor > 1)
+		//  4: Type II eligible (p > 0)           5: of which shared (divisor > 1)
+		//  6: Type II applied                    7: of which shared (divisor > 1)
+		//  8: Type Ib eligible (p > 0)           9: Type Ib applied
+		// "Eligible" uses the probability before division by the shared-feedback divisor.
+		__device__ int feedback_statistics_enabled = 0;
+		__device__ unsigned long long feedback_statistics[10];
 
     	// Counts number of include actions for a given clause component
 	    __device__ inline int number_of_include_actions(unsigned int *ta_state)
@@ -198,11 +208,42 @@ code_update = """
 				update_probability *= (1.0/TYPE_IA_II_RATIO_CLAUSES);
 			}
 
+			// Feedback statistics: event type (0 = Ia, 1 = II, 2 = Ib, -1 = none)
+			int event = -1;
+			if (target*sign > 0) {
+				event = component_output > 0.0 ? 0 : 2;
+			} else if (component_output > 0.0) {
+				event = 1;
+			}
+			int shared = component_output > 1.0;
+			int record = feedback_statistics_enabled && event >= 0 && update_probability > 0.0;
+			if (record) {
+				if (event == 2) {
+					atomicAdd(&feedback_statistics[8], 1ULL);
+				} else {
+					atomicAdd(&feedback_statistics[event*4], 1ULL);
+					if (shared) {
+						atomicAdd(&feedback_statistics[event*4 + 1], 1ULL);
+					}
+				}
+			}
+
 			if (component_output > 0.0) {
 				update_probability *= 1.0 / component_output;
 			}
 
 			if (curand_uniform(localState) <= update_probability) {
+				if (record) {
+					if (event == 2) {
+						atomicAdd(&feedback_statistics[9], 1ULL);
+					} else {
+						atomicAdd(&feedback_statistics[event*4 + 2], 1ULL);
+						if (shared) {
+							atomicAdd(&feedback_statistics[event*4 + 3], 1ULL);
+						}
+					}
+				}
+
 				if (target*sign > 0) {
 					// Type I Feedback
 

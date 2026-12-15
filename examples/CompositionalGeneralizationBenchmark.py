@@ -115,6 +115,7 @@ def default_args(**kwargs):
 	parser.add_argument("--run-seed", default=37, type=int)
 	parser.add_argument("--resample-seed", default=38, type=int)
 	parser.add_argument("--print-clause-activation-statistics", action='store_true')
+	parser.add_argument("--feedback-statistics", action='store_true')
 	sampling = parser.add_mutually_exclusive_group()
 	sampling.add_argument("--resample", action='store_true')
 	sampling.add_argument("--shuffle", action='store_true')
@@ -384,6 +385,9 @@ for r in range(args.runs):
 	print("\nAccuracy over %d epochs:\n" % (args.epochs))
 
 	max_held_out_results_combined = 0.0
+	if args.feedback_statistics:
+		tsetlin_machine.enable_feedback_statistics()
+
 	for e in range(args.epochs):
 		if args.resample:
 			sample_indices = rng_resample.choice(X_train.shape[0], size=X_train.shape[0], replace=True)
@@ -393,8 +397,23 @@ for r in range(args.runs):
 			sample_indices = np.arange(X_train.shape[0])
 
 		start_training = time()
+		if args.feedback_statistics:
+			tsetlin_machine.reset_feedback_statistics()
 		tsetlin_machine.fit(X_train[sample_indices], Y_train[sample_indices])
 		stop_training = time()
+
+		if args.feedback_statistics:
+			fs = tsetlin_machine.get_feedback_statistics()
+			share = lambda part, whole: 100.0 * part / whole if whole > 0 else 0.0
+			print(
+				"Feedback events: Ia eligible %d (shared %.1f%%), applied %d (shared %.1f%%) | II eligible %d (shared %.1f%%), applied %d (shared %.1f%%) | Ib eligible %d, applied %d" % (
+					fs["type_ia_eligible"], share(fs["type_ia_eligible_shared"], fs["type_ia_eligible"]),
+					fs["type_ia_applied"], share(fs["type_ia_applied_shared"], fs["type_ia_applied"]),
+					fs["type_ii_eligible"], share(fs["type_ii_eligible_shared"], fs["type_ii_eligible"]),
+					fs["type_ii_applied"], share(fs["type_ii_applied_shared"], fs["type_ii_applied"]),
+					fs["type_ib_eligible"], fs["type_ib_applied"]
+				)
+			)
 
 		start_testing = time()
 		Y_test_pred = tsetlin_machine.predict(X_test)

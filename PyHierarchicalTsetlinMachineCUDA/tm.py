@@ -225,6 +225,9 @@ class CommonTsetlinMachine():
 		self.prepare_hierarchy = mod_prepare.get_function("prepare_hierarchy")
 
 		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
+		self.feedback_statistics_enabled_gpu = mod_update.get_global("feedback_statistics_enabled")[0]
+		self.feedback_statistics_gpu = mod_update.get_global("feedback_statistics")[0]
+
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
 		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
 
@@ -473,6 +476,29 @@ class CommonTsetlinMachine():
 			self.class_sum_gpu,
 			np.int32(self.stop_clause)
 		)
+
+	FEEDBACK_STATISTICS_NAMES = (
+		"type_ia_eligible", "type_ia_eligible_shared", "type_ia_applied", "type_ia_applied_shared",
+		"type_ii_eligible", "type_ii_eligible_shared", "type_ii_applied", "type_ii_applied_shared",
+		"type_ib_eligible", "type_ib_applied"
+	)
+
+	def enable_feedback_statistics(self, enabled=True):
+		"""Switches feedback event counting on or off (off by default; counting uses atomics and slows training)."""
+		cuda.memcpy_htod(self.feedback_statistics_enabled_gpu, np.array([int(enabled)], dtype=np.int32))
+
+	def reset_feedback_statistics(self):
+		cuda.memcpy_htod(self.feedback_statistics_gpu, np.zeros(len(self.FEEDBACK_STATISTICS_NAMES), dtype=np.uint64))
+
+	def get_feedback_statistics(self):
+		"""Returns the feedback event counts since the last reset, per clause component (leaf) and output.
+
+		"eligible" means update probability > 0 before division by the shared-feedback divisor,
+		"shared" means the divisor (product of true-alternative counts on the path) is above 1.
+		"""
+		counts = np.zeros(len(self.FEEDBACK_STATISTICS_NAMES), dtype=np.uint64)
+		cuda.memcpy_dtoh(counts, self.feedback_statistics_gpu)
+		return dict(zip(self.FEEDBACK_STATISTICS_NAMES, (int(c) for c in counts)))
 
 	def _fit(self, X, encoded_Y):
 		if self.number_of_features_hierarchy != X.shape[1]:
