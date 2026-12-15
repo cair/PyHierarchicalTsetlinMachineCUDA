@@ -164,7 +164,7 @@ code_update = """
 			}
 		}
 
-		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, int component_output, int *X, int y, float class_sum)
+		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, float component_output, int *X, int y, float class_sum)
 		{
 			int target;
 			if (y == THRESHOLD) {
@@ -192,10 +192,15 @@ code_update = """
 				}
 			#endif
 
-			if (TYPE_IA_II_RATIO_CLAUSES < 1.0 && target*sign > 0 && component_output) {
+			if (TYPE_IA_II_RATIO_CLAUSES < 1.0 && target*sign > 0 && component_output > 0.0) {
 				update_probability *= TYPE_IA_II_RATIO_CLAUSES;
-			} else if (TYPE_IA_II_RATIO_CLAUSES > 1.0 && target*sign < 0 && component_output) {
+			} else if (TYPE_IA_II_RATIO_CLAUSES > 1.0 && target*sign < 0 && component_output > 0.0) {
 				update_probability *= (1.0/TYPE_IA_II_RATIO_CLAUSES);
+			}
+
+			if (component_output > 0.0) {
+				printf("%f\\n", component_output);
+				update_probability *= 1.0 / component_output;
 			}
 
 			if (curand_uniform(localState) <= update_probability) {
@@ -213,7 +218,7 @@ code_update = """
 							}
 						}
 
-						if (component_output && included_literals <= LITERAL_BUDGET) {
+						if (component_output > 0.0 && included_literals <= LITERAL_BUDGET) {
 							#if BOOST_TRUE_POSITIVE_FEEDBACK == 1
 								inc(ta_state, ta_chunk, X[ta_chunk]);
 							#else
@@ -225,7 +230,7 @@ code_update = """
 							dec(ta_state, ta_chunk, la_feedback);
 						}
 					}
-				} else if (target*sign < 0 && component_output) {
+				} else if (target*sign < 0 && component_output > 0.0) {
 					// Type II Feedback
 
 					for (int ta_chunk = 0; ta_chunk < TA_CHUNKS_PER_LEAF; ++ta_chunk) {
@@ -378,6 +383,40 @@ code_update = """
 				}
 
 				if (group_node_output[group_node] == -1) {
+					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
+						child_input[group_node*number_of_group_node_children + and_factor] = -1;	
+					}
+				}
+			}
+		}
+
+		__global__ void propagate_or_alternatives_false_truth_values(float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		{
+			int index = blockIdx.x * blockDim.x + threadIdx.x;
+			int stride = blockDim.x * gridDim.x;
+
+			// If a group node is false, all children are made false.
+			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
+				if (group_node_output[group_node] > 0) {
+					int true_or_alternatives = 0;
+					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
+						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
+							++true_or_alternatives;	
+						}
+					}
+
+					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
+						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
+							child_input[group_node*number_of_group_node_children + and_factor] = true_or_alternatives;	
+						}
+					}
+				} else if (group_node_output[group_node] == 0) {
+					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
+						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
+							child_input[group_node*number_of_group_node_children + and_factor] = 0;	
+						}
+					}
+				} else if (group_node_output[group_node] == -1) {
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						child_input[group_node*number_of_group_node_children + and_factor] = -1;	
 					}
@@ -581,7 +620,7 @@ code_update = """
 						local_class_sum = -THRESHOLD;
 					}
 
-					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component] > 0, &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum);
+					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component], &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum);
 				}
 			}
 		

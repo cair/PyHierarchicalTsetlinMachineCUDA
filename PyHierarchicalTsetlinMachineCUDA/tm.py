@@ -500,8 +500,18 @@ class CommonTsetlinMachine():
 			# Propagates the root value and any intermittent node values back to the leaves.
 			# The purpose is to determine which leaves only has True nodes on the path from leaf to root.
 			for d in range(self.depth-1, 0, -1):
-				if self.hierarchy_structure[d][0] != OR_GROUP_CONVOLUTION:
-					self.propagate_and_group_false_truth_values.prepared_call(
+				if self.hierarchy_structure[d][0] == OR_GROUP_CONVOLUTION:
+					self.propagate_or_group_false_truth_values_convolution.prepared_call(
+						self.grid,
+						self.block,
+						self.cuda_rng.state,
+						self.hierarchy_votes[d-1],
+						self.hierarchy_votes[d],
+						self.hierarchy_size[d + 1],
+						self.hierarchy_structure[d][1]
+					)
+				elif self.hierarchy_structure[d][0] == OR_ALTERNATIVES:
+					self.propagate_or_alternatives_false_truth_values.prepared_call(
 						self.grid,
 						self.block,
 						self.hierarchy_votes[d-1],
@@ -510,10 +520,9 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 				else:
-					self.propagate_or_group_false_truth_values_convolution.prepared_call(
+					self.propagate_and_group_false_truth_values.prepared_call(
 						self.grid,
 						self.block,
-						self.cuda_rng.state,
 						self.hierarchy_votes[d-1],
 						self.hierarchy_votes[d],
 						self.hierarchy_size[d + 1],
