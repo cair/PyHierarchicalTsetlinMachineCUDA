@@ -116,6 +116,7 @@ def default_args(**kwargs):
 	parser.add_argument("--resample-seed", default=38, type=int)
 	parser.add_argument("--print-clause-activation-statistics", action='store_true')
 	parser.add_argument("--feedback-statistics", action='store_true')
+	parser.add_argument("--no-shared-feedback", action='store_true')
 	sampling = parser.add_mutually_exclusive_group()
 	sampling.add_argument("--resample", action='store_true')
 	sampling.add_argument("--shuffle", action='store_true')
@@ -387,6 +388,9 @@ for r in range(args.runs):
 	max_held_out_results_combined = 0.0
 	if args.feedback_statistics:
 		tsetlin_machine.enable_feedback_statistics()
+
+	if args.no_shared_feedback:
+		tsetlin_machine.enable_shared_feedback(False)
 
 	for e in range(args.epochs):
 		if args.resample:

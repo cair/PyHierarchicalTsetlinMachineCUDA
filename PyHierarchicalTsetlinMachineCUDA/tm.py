@@ -227,6 +227,7 @@ class CommonTsetlinMachine():
 		mod_update = SourceModule(parameters + kernels.code_header + kernels.code_update, no_extern_c=True)		
 		self.feedback_statistics_enabled_gpu = mod_update.get_global("feedback_statistics_enabled")[0]
 		self.feedback_statistics_gpu = mod_update.get_global("feedback_statistics")[0]
+		self.shared_feedback_enabled_gpu = mod_update.get_global("shared_feedback_enabled")[0]
 
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
 		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
@@ -486,6 +487,14 @@ class CommonTsetlinMachine():
 	def enable_feedback_statistics(self, enabled=True):
 		"""Switches feedback event counting on or off (off by default; counting uses atomics and slows training)."""
 		cuda.memcpy_htod(self.feedback_statistics_enabled_gpu, np.array([int(enabled)], dtype=np.int32))
+
+	def enable_shared_feedback(self, enabled=True):
+		"""Switches sharing of feedback among true OR alternatives on (default) or off.
+
+		When off, every true leaf gets the undivided update probability; the feedback statistics
+		still record which events would have been shared, so runs with and without sharing compare directly.
+		"""
+		cuda.memcpy_htod(self.shared_feedback_enabled_gpu, np.array([int(enabled)], dtype=np.int32))
 
 	def reset_feedback_statistics(self):
 		cuda.memcpy_htod(self.feedback_statistics_gpu, np.zeros(len(self.FEEDBACK_STATISTICS_NAMES), dtype=np.uint64))

@@ -50,6 +50,10 @@ code_update = """
 		//  8: Type Ib eligible (p > 0)           9: Type Ib applied
 		// "Eligible" uses the probability before division by the shared-feedback divisor.
 		__device__ int feedback_statistics_enabled = 0;
+
+		// Shared feedback among true OR alternatives (on by default, switched from Python with enable_shared_feedback).
+		// When off, the divisor is still propagated and counted as "shared" in the statistics, but not applied.
+		__device__ int shared_feedback_enabled = 1;
 		__device__ unsigned long long feedback_statistics[10];
 
     	// Counts number of include actions for a given clause component
@@ -228,7 +232,7 @@ code_update = """
 				}
 			}
 
-			if (component_output > 0.0) {
+			if (shared_feedback_enabled && component_output > 0.0) {
 				update_probability *= 1.0 / component_output;
 			}
 
