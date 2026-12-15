@@ -249,6 +249,9 @@ class CommonTsetlinMachine():
 		self.propagate_and_group_false_truth_values = mod_update.get_function("propagate_and_group_false_truth_values")
 		self.propagate_and_group_false_truth_values.prepare("PPii")
 
+		self.propagate_or_alternatives_false_truth_values = mod_update.get_function("propagate_or_alternatives_false_truth_values")
+		self.propagate_or_alternatives_false_truth_values.prepare("PPii")
+
 		self.propagate_or_group_false_truth_values_convolution = mod_update.get_function("propagate_or_group_false_truth_values_convolution")
 		self.propagate_or_group_false_truth_values_convolution.prepare("PPPii")
 
