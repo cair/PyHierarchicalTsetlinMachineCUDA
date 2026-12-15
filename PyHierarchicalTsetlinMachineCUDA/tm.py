@@ -247,10 +247,10 @@ class CommonTsetlinMachine():
 		self.evaluate_and_groups.prepare("PPii")
 
 		self.propagate_and_group_false_truth_values = mod_update.get_function("propagate_and_group_false_truth_values")
-		self.propagate_and_group_false_truth_values.prepare("PPii")
+		self.propagate_and_group_false_truth_values.prepare("PPiii")
 
 		self.propagate_or_alternatives_false_truth_values = mod_update.get_function("propagate_or_alternatives_false_truth_values")
-		self.propagate_or_alternatives_false_truth_values.prepare("PPii")
+		self.propagate_or_alternatives_false_truth_values.prepare("PPiii")
 
 		self.propagate_or_group_false_truth_values_convolution = mod_update.get_function("propagate_or_group_false_truth_values_convolution")
 		self.propagate_or_group_false_truth_values_convolution.prepare("PPPii")
@@ -520,7 +520,8 @@ class CommonTsetlinMachine():
 						self.hierarchy_votes[d-1],
 						self.hierarchy_votes[d],
 						self.hierarchy_size[d + 1],
-						self.hierarchy_structure[d][1]
+						self.hierarchy_structure[d][1],
+						np.int32(d == self.depth-1)
 					)
 				else:
 					self.propagate_and_group_false_truth_values.prepared_call(
@@ -529,7 +530,8 @@ class CommonTsetlinMachine():
 						self.hierarchy_votes[d-1],
 						self.hierarchy_votes[d],
 						self.hierarchy_size[d + 1],
-						self.hierarchy_structure[d][1]
+						self.hierarchy_structure[d][1],
+						np.int32(d == self.depth-1)
 					)
 
 			# Updates the clause components (leaves) based on the propagated truth values
