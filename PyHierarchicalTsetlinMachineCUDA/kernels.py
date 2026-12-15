@@ -199,7 +199,6 @@ code_update = """
 			}
 
 			if (component_output > 0.0) {
-				printf("%f\\n", component_output);
 				update_probability *= 1.0 / component_output;
 			}
 
@@ -435,7 +434,7 @@ code_update = """
 			}
 		}
 
-		__global__ void propagate_or_group_false_truth_values_convolution(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		__global__ void propagate_or_group_false_truth_values_convolution(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children, int root)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -477,6 +476,16 @@ code_update = """
 							if (child_input_sum > random_child_value) {
 								selected_child = or_addend;
 								break;
+							}
+						}
+
+						for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
+							if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
+								if (root) {
+									child_input[group_node*number_of_group_node_children + and_factor] = 1;
+								} else {
+									child_input[group_node*number_of_group_node_children + and_factor] = group_node_output[group_node];
+								}
 							}
 						}
 					} else {
