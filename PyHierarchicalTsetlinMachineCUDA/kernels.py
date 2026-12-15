@@ -439,7 +439,7 @@ code_update = """
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
-			int child_input_sum;
+			float child_input_sum;
 
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
@@ -469,14 +469,14 @@ code_update = """
 				if (group_node_output[group_node] != -1) {
 					int selected_child;
 					if (group_node_output[group_node] > 0) {
-						int random_child_value = curand(&localState) % child_input_sum;
-						child_input_sum = 0;
+						float random_child_value = curand_uniform(&localState) * child_input_sum;
+						child_input_sum = 0.0;
 						for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
-							if (child_input_sum > random_child_value) {
-								selected_child = or_addend;
-								break;
-							}
+    						child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
+    						if (child_input_sum >= random_child_value) {
+    							selected_child = or_addend;
+        						break;
+    						}
 						}
 
 						for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
