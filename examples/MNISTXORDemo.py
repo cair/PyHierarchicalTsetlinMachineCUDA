@@ -25,6 +25,8 @@ def default_args(**kwargs):
 	parser.add_argument('--no-clipping', action='store_true')
 	parser.add_argument('--weighted-clauses', action='store_true')
 	parser.add_argument('--generate-data', action='store_true')
+	parser.add_argument('--local-update-p', action='store_true')
+	parser.add_argument("--clause-sweep-range", default=None, type=int)
 
 	args = parser.parse_args()
 	for key, value in kwargs.items():
@@ -124,6 +126,8 @@ for r in range(args.runs):
 			clauses,
 			T,
 			s,
+			local_update_p=args.local_update_p,
+			clause_sweep_range=args.clause_sweep_range,
 			weighted_clauses=args.weighted_clauses,
 			binary_inference=args.binary_inference,
 			constant_update_p=args.constant_update_p,
