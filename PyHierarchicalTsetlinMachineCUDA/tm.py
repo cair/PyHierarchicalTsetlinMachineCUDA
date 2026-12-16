@@ -228,6 +228,8 @@ class CommonTsetlinMachine():
 		self.feedback_statistics_enabled_gpu = mod_update.get_global("feedback_statistics_enabled")[0]
 		self.feedback_statistics_gpu = mod_update.get_global("feedback_statistics")[0]
 		self.shared_feedback_enabled_gpu = mod_update.get_global("shared_feedback_enabled")[0]
+		self.leaf_feedback_statistics_pointer_gpu = mod_update.get_global("leaf_feedback_statistics")[0]
+		self.leaf_feedback_statistics_gpu = None
 
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
 		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
@@ -508,6 +510,45 @@ class CommonTsetlinMachine():
 		counts = np.zeros(len(self.FEEDBACK_STATISTICS_NAMES), dtype=np.uint64)
 		cuda.memcpy_dtoh(counts, self.feedback_statistics_gpu)
 		return dict(zip(self.FEEDBACK_STATISTICS_NAMES, (int(c) for c in counts)))
+
+	def enable_leaf_feedback_statistics(self, enabled=True):
+		"""Switches per-leaf (TA team) counting of applied Type Ia, Ib and II feedback on or off (off by default)."""
+		if enabled and self.leaf_feedback_statistics_gpu is None:
+			self.leaf_feedback_statistics_gpu = cuda.mem_alloc(self.number_of_clauses*self.number_of_ta_teams*3*4)
+			self.reset_leaf_feedback_statistics()
+		pointer = int(self.leaf_feedback_statistics_gpu) if enabled else 0
+		cuda.memcpy_htod(self.leaf_feedback_statistics_pointer_gpu, np.array([pointer], dtype=np.uint64))
+
+	def reset_leaf_feedback_statistics(self):
+		if self.leaf_feedback_statistics_gpu is not None:
+			cuda.memset_d32(self.leaf_feedback_statistics_gpu, 0, self.number_of_clauses*self.number_of_ta_teams*3)
+
+	def get_leaf_feedback_statistics(self):
+		"""Returns per-leaf feedback counts since the last reset, plus the current number of included literals.
+
+		Dict of arrays of shape (number_of_clauses, number_of_ta_teams):
+		"ia" Type Ia applied on a true leaf (true literals rewarded towards include),
+		"ib" Type Ib applied (false leaf, or literal budget exceeded; all TAs pushed towards exclude with probability 1/s),
+		"ii" Type II applied, and "included_literals". Without boosting, an included literal is in balance
+		when ia/(ia + ib) = 1/s (1/(s + 1) with boost_true_positive_feedback).
+		"""
+		counts = np.zeros(self.number_of_clauses*self.number_of_ta_teams*3, dtype=np.uint32)
+		if self.leaf_feedback_statistics_gpu is not None:
+			cuda.memcpy_dtoh(counts, self.leaf_feedback_statistics_gpu)
+		counts = counts.reshape((self.number_of_clauses, self.number_of_ta_teams, 3)).astype(np.int64)
+
+		ta_state = np.empty(self.number_of_clauses*self.number_of_ta_teams*self.number_of_literal_chunks_per_leaf*self.number_of_state_bits, dtype=np.uint32)
+		cuda.memcpy_dtoh(ta_state, self.ta_state_hierarchy_gpu)
+		include_bits = ta_state.reshape((self.number_of_clauses, self.number_of_ta_teams, self.number_of_literal_chunks_per_leaf, self.number_of_state_bits))[:, :, :, self.number_of_state_bits-1]
+		include = np.unpackbits(include_bits.astype('<u4').view(np.uint8), axis=-1, bitorder='little')
+		include = include.reshape((self.number_of_clauses, self.number_of_ta_teams, -1))[:, :, :self.number_of_literals_per_leaf]
+
+		return {
+			"ia": counts[:, :, 0],
+			"ib": counts[:, :, 1],
+			"ii": counts[:, :, 2],
+			"included_literals": include.sum(axis=-1)
+		}
 
 	def _fit(self, X, encoded_Y):
 		if self.number_of_features_hierarchy != X.shape[1]:

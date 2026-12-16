@@ -67,6 +67,36 @@ def unique_statistics(train, test):
 	overlap = int(np.sum(counts > 1))
 	return len(unique_train), len(unique_test), overlap, len(unique_test) - overlap
 
+def print_leaf_feedback_statistics(tsetlin_machine, min_events):
+	# Each leaf's share of Type I feedback that is Ia, scaled so that 1.0 is the balance point of an included literal:
+	# 1/s without boosting, 1/(s + 1) with boost_true_positive_feedback.
+	lfs = tsetlin_machine.get_leaf_feedback_statistics()
+	ia, ib, ii, literals = lfs["ia"].ravel(), lfs["ib"].ravel(), lfs["ii"].ravel(), lfs["included_literals"].ravel()
+	balance = 1.0/(tsetlin_machine.s + 1) if tsetlin_machine.boost_true_positive_feedback else 1.0/tsetlin_machine.s
+	type_i = ia + ib
+	measured = type_i >= min_events
+	pct = (1, 10, 50, 90, 99)
+
+	def quantiles(values):
+		if values.size == 0:
+			return "-"
+		return " ".join("%.2f (p%d)" % (v, q) for v, q in zip(np.percentile(values, pct), pct))
+
+	scaled = ia[measured] / type_i[measured] / balance
+	with_literals = literals[measured] > 0
+	pooled = ia.sum() / max(1, type_i.sum()) / balance
+	print(
+		"Leaf feedback: %d leaves, %d with >= %d Ia+Ib events, %d with none | Ia/(Ia+Ib) relative to balance %.2f%%: pooled %.2f, per leaf %s" % (
+			ia.size, measured.sum(), min_events, (type_i + ii == 0).sum(), 100*balance, pooled, quantiles(scaled)
+		)
+	)
+	print(
+		"  Leaves with included literals: %d, relative share %s, included literals %s | Empty leaves: %d, relative share %s" % (
+			with_literals.sum(), quantiles(scaled[with_literals]), quantiles(literals[measured][with_literals].astype(float)),
+			(~with_literals).sum(), quantiles(scaled[~with_literals])
+		)
+	)
+
 def default_args(**kwargs):
 	parser = argparse.ArgumentParser()
 	parser.add_argument("--epochs", default=250, type=int)
@@ -117,6 +147,7 @@ def default_args(**kwargs):
 	parser.add_argument("--print-clause-activation-statistics", action='store_true')
 	parser.add_argument("--feedback-statistics", action='store_true')
 	parser.add_argument("--no-shared-feedback", action='store_true')
+	parser.add_argument("--leaf-feedback-statistics", default=None, type=int, help="Print per-leaf Ia/(Ia+Ib) statistics each epoch, over leaves with at least this many Ia+Ib events")
 	sampling = parser.add_mutually_exclusive_group()
 	sampling.add_argument("--resample", action='store_true')
 	sampling.add_argument("--shuffle", action='store_true')
@@ -392,6 +423,9 @@ for r in range(args.runs):
 	if args.no_shared_feedback:
 		tsetlin_machine.enable_shared_feedback(False)
 
+	if args.leaf_feedback_statistics is not None:
+		tsetlin_machine.enable_leaf_feedback_statistics()
+
 	for e in range(args.epochs):
 		if args.resample:
 			sample_indices = rng_resample.choice(X_train.shape[0], size=X_train.shape[0], replace=True)
@@ -403,6 +437,8 @@ for r in range(args.runs):
 		start_training = time()
 		if args.feedback_statistics:
 			tsetlin_machine.reset_feedback_statistics()
+		if args.leaf_feedback_statistics is not None:
+			tsetlin_machine.reset_leaf_feedback_statistics()
 		tsetlin_machine.fit(X_train[sample_indices], Y_train[sample_indices])
 		stop_training = time()
 
@@ -418,6 +454,9 @@ for r in range(args.runs):
 					fs["type_ib_eligible"], fs["type_ib_applied"]
 				)
 			)
+
+		if args.leaf_feedback_statistics is not None:
+			print_leaf_feedback_statistics(tsetlin_machine, args.leaf_feedback_statistics)
 
 		start_testing = time()
 		Y_test_pred = tsetlin_machine.predict(X_test)

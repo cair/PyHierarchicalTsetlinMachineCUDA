@@ -56,6 +56,15 @@ code_update = """
 		__device__ int shared_feedback_enabled = 1;
 		__device__ unsigned long long feedback_statistics[10];
 
+		// Optional per-leaf feedback statistics (enable_leaf_feedback_statistics). When the pointer is set,
+		// it holds 3 counters per TA team (leaf), indexed by clause*TA_TEAMS + team, counting applied feedback
+		// by its effect on the TAs:
+		//  0: Type Ia (true leaf, literal budget not exceeded: true literals rewarded towards include)
+		//  1: Type Ib (false leaf, or literal budget exceeded: all TAs pushed towards exclude with probability 1/s)
+		//  2: Type II (true leaf, false excluded literals pushed towards include)
+		// A TA team shared by convolution counts the feedback of all its positions.
+		__device__ unsigned int *leaf_feedback_statistics = 0;
+
     	// Counts number of include actions for a given clause component
 	    __device__ inline int number_of_include_actions(unsigned int *ta_state)
 	    {
@@ -178,7 +187,7 @@ code_update = """
 			}
 		}
 
-		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, float component_output, int *X, int y, float class_sum)
+		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, float component_output, int *X, int y, float class_sum, unsigned int *leaf_statistics)
 		{
 			int target;
 			if (y == THRESHOLD) {
@@ -253,6 +262,10 @@ code_update = """
 
 					int included_literals = number_of_include_actions(ta_state);
 
+					if (leaf_statistics) {
+						atomicAdd(&leaf_statistics[(component_output > 0.0 && included_literals <= LITERAL_BUDGET) ? 0 : 1], 1U);
+					}
+
 					for (int ta_chunk = 0; ta_chunk < TA_CHUNKS_PER_LEAF; ++ta_chunk) {
 						// Generate random bit values
 						unsigned int la_feedback = 0;
@@ -276,6 +289,10 @@ code_update = """
 					}
 				} else if (target*sign < 0 && component_output > 0.0) {
 					// Type II Feedback
+
+					if (leaf_statistics) {
+						atomicAdd(&leaf_statistics[2], 1U);
+					}
 
 					for (int ta_chunk = 0; ta_chunk < TA_CHUNKS_PER_LEAF; ++ta_chunk) {
 						inc(ta_state, ta_chunk, (~X[ta_chunk]) & (~ta_state[ta_chunk*STATE_BITS + STATE_BITS - 1]));
@@ -672,6 +689,8 @@ code_update = """
 				// Get state of current ta team component
 				unsigned int *ta_state = &global_ta_state[clause*TA_TEAMS*TA_CHUNKS_PER_LEAF*STATE_BITS + ta_chunk_base*STATE_BITS];
 
+				unsigned int *leaf_statistics = leaf_feedback_statistics ? &leaf_feedback_statistics[((unsigned long long)clause*TA_TEAMS + ta_chunk_base/TA_CHUNKS_PER_LEAF)*3] : 0;
+
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					#if LOCAL_UPDATE_P
 						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
@@ -685,7 +704,7 @@ code_update = """
 						local_class_sum = -THRESHOLD;
 					}
 
-					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component], &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum);
+					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component], &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum, leaf_statistics);
 				}
 			}
 		
