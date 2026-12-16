@@ -469,7 +469,33 @@ code_update = """
 			// If a group node is false, all children are made false.
 			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
 				if (group_node_output[group_node] > 0) {
-					int true_or_alternatives = 0;
+					float child_input_sum = 0;
+					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
+						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
+							child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
+						}
+					}
+
+					float random_child_value = curand_uniform(&localState) * child_input_sum;
+					int selected_child;
+					child_input_sum = 0.0;
+					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
+						child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
+						if (child_input_sum >= random_child_value) {
+							selected_child = or_addend;
+    						break;
+						}
+					}
+
+					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
+						if (selected_child != or_addend) {
+							child_input[group_node*number_of_group_node_children + or_addend] = -1;
+						} else {
+							child_input[group_node*number_of_group_node_children + or_addend] = 1;
+						}
+					}
+
+					/*int true_or_alternatives = 0;
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
 							++true_or_alternatives;
@@ -480,7 +506,7 @@ code_update = """
 								child_input[group_node*number_of_group_node_children + and_factor] = -1;
 							}
 						}
-					}
+					}*/
 
 					/*int selected_true_or_alternative = curand(&localState) % true_or_alternatives;
 
