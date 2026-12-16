@@ -477,7 +477,7 @@ code_update = """
 					}
 
 					float random_child_value = curand_uniform(&localState) * child_input_sum;
-					int selected_child = 0;
+					int selected_child = -1;
 					child_input_sum = 0.0;
 					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
 						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
