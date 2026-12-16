@@ -480,18 +480,22 @@ code_update = """
 					int selected_child;
 					child_input_sum = 0.0;
 					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-						child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
-						if (child_input_sum >= random_child_value) {
-							selected_child = or_addend;
-    						break;
+						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
+							child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
+							if (child_input_sum >= random_child_value) {
+								selected_child = or_addend;
+    							break;
+							}
 						}
 					}
 
 					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-						if (selected_child != or_addend) {
-							child_input[group_node*number_of_group_node_children + or_addend] = -1;
-						} else {
-							child_input[group_node*number_of_group_node_children + or_addend] = 1;
+						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
+							if (selected_child != or_addend) {
+								child_input[group_node*number_of_group_node_children + or_addend] = -1;
+							} else {
+								child_input[group_node*number_of_group_node_children + or_addend] = 1;
+							}
 						}
 					}
 
