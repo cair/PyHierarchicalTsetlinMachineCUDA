@@ -241,9 +241,9 @@ code_update = """
 				}
 			}
 
-			if (shared_feedback_enabled && component_output > 0.0) {
-				update_probability *= 1.0 / component_output;
-			}
+			//if (shared_feedback_enabled && component_output > 0.0) {
+			//	update_probability *= 1.0 / component_output;
+			//}
 
 			if (curand_uniform(localState) <= update_probability) {
 				if (record) {
@@ -469,7 +469,7 @@ code_update = """
 			// If a group node is false, all children are made false.
 			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
 				if (group_node_output[group_node] > 0) {
-					/*float child_input_sum = 0;
+					float child_input_sum = 0;
 					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
 						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
 							child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
@@ -498,7 +498,6 @@ code_update = """
 							}
 						}
 					}
-					*/
 
 					/*int true_or_alternatives = 0;
 					int random_start = curand(&localState) % number_of_group_node_children;
@@ -529,7 +528,7 @@ code_update = """
 						}
 					} */
 
-
+					/* ORIGINAL 
 					int true_or_alternatives = 0;
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
@@ -546,7 +545,7 @@ code_update = """
 							}
 						}
 					}
-
+					*/
 				} else if (group_node_output[group_node] == 0) {
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
