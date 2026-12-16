@@ -138,7 +138,7 @@ class CommonTsetlinMachine():
 
 		self.number_of_ta_teams = 1
 		for d in range(self.depth - 1):
-			if self.hierarchy_structure[d][0] != OR_GROUP_CONVOLUTION: # OR_GROUP_CONVOLUTION reuses the same TA
+			if self.hierarchy_structure[self.depth - d - 1][0] != OR_GROUP_CONVOLUTION: # OR_GROUP_CONVOLUTION reuses the same TA
 				self.number_of_ta_teams = self.hierarchy_structure[self.depth - d - 1][1] * self.number_of_ta_teams
 
 		# Calculates number of literal chunks overall for the feature vector (ignores OR- and AND alternatives)
@@ -367,7 +367,7 @@ class CommonTsetlinMachine():
 		self.min_y = state[8]
 		self.max_y = state[9]
 		
-		self.ta_state_hierarchy_gpu = cuda.mem_alloc(self.number_of_clauses*self.number_of_ta_teams*self.number_of_state_bits*4)
+		self.ta_state_hierarchy_gpu = cuda.mem_alloc(self.number_of_clauses*self.number_of_ta_teams*self.number_of_literal_chunks_per_leaf*self.number_of_state_bits*4)
 		self.clause_weights_gpu = cuda.mem_alloc(self.number_of_outputs*self.number_of_clauses*4)
 		cuda.memcpy_htod(self.ta_state_hierarchy_gpu, state[0])
 		cuda.memcpy_htod(self.clause_weights_gpu, state[1])
