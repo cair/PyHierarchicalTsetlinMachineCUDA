@@ -472,11 +472,17 @@ code_update = """
 					int true_or_alternatives = 0;
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
-							++true_or_alternatives;	
+							++true_or_alternatives;
+
+							if (true_or_alternatives == 1) {
+								child_input[group_node*number_of_group_node_children + and_factor] = 1;
+							} else {
+								child_input[group_node*number_of_group_node_children + and_factor] = -1;
+							}
 						}
 					}
 
-					int selected_true_or_alternative = curand(&localState) % true_or_alternatives;
+					/*int selected_true_or_alternative = curand(&localState) % true_or_alternatives;
 
 					true_or_alternatives = 0;
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
@@ -488,7 +494,7 @@ code_update = """
 							}
 							++true_or_alternatives;
 						}
-					}
+					} */
 				} else if (group_node_output[group_node] == 0) {
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
