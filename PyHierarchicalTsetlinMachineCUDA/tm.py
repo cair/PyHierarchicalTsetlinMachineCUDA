@@ -1330,14 +1330,16 @@ class TsetlinMachine(CommonTsetlinMachine):
 	def clause_precision(self, X, Y):
 		X_transformed = self.transform(X)
 
+		t = 2
+
 		clause_precision = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
-			target_rows = (X_transformed[:,:i].sum(axis=1) <= (self.clause_sweep_range - 1))
-			if (X_transformed[target_rows][:,i] > 0).sum() > 0:
+			target_rows = ((X_transformed[:,:i] > 0).sum(axis=1) <= (self.clause_sweep_range - 1))
+			if (X_transformed[target_rows][:,i] > t).sum() > 0:
 				if self.get_clause_weight(i) >= 0:
-					clause_precision[i] = Y[target_rows][X_transformed[target_rows][:,i] > 0].sum() / (X_transformed[target_rows][:,i] > 0).sum()
+					clause_precision[i] = Y[target_rows][X_transformed[target_rows][:,i] > t].sum() / (X_transformed[target_rows][:,i] > 0).sum()
 				else:
-					clause_precision[i] = (1 - Y[target_rows][X_transformed[target_rows][:,i] > 0]).sum() / (X_transformed[target_rows][:,i] > 0).sum()
+					clause_precision[i] = (1 - Y[target_rows][X_transformed[target_rows][:,i] > t]).sum() / (X_transformed[target_rows][:,i] > 0).sum()
 			else:
 				clause_precision[i] = 0
 				
@@ -1346,17 +1348,19 @@ class TsetlinMachine(CommonTsetlinMachine):
 	def clause_recall(self, X, Y):
 		X_transformed = self.transform(X)
 
+		t = 2
+
 		clause_recall = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
-			target_rows = (X_transformed[:,:i].sum(axis=1) <= (self.clause_sweep_range - 1))
+			target_rows = ((X_transformed[:,:i] > 0).sum(axis=1) <= (self.clause_sweep_range - 1))
 			if self.get_clause_weight(i) >= 0:
 				if Y[target_rows].sum() > 0:
-					clause_recall[i] = Y[target_rows][X_transformed[target_rows][:,i] > 0].sum() / Y[target_rows].sum()
+					clause_recall[i] = Y[target_rows][X_transformed[target_rows][:,i] > t].sum() / Y[target_rows].sum()
 				else:
 					clause_recall[i] = 0.0
 			else:
 				if (1 - Y[target_rows]).sum() > 0:
-					clause_recall[i] = (1 - Y[target_rows][X_transformed[target_rows][:,i] > 0]).sum() / (1 - Y[target_rows]).sum()
+					clause_recall[i] = (1 - Y[target_rows][X_transformed[target_rows][:,i] > t]).sum() / (1 - Y[target_rows]).sum()
 				else:
 					clause_recall[i] = 0.0
 
