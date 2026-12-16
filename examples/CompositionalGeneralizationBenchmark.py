@@ -67,6 +67,14 @@ def unique_statistics(train, test):
 	overlap = int(np.sum(counts > 1))
 	return len(unique_train), len(unique_test), overlap, len(unique_test) - overlap
 
+def print_precision_percentile_clauses(label, clause_precision, clause_recall, percentiles=(1, 5, 10, 50, 90, 95, 99)):
+	# Picks the clause at each precision percentile (nearest rank, so every value belongs to an actual clause)
+	# and prints its precision, its index and its recall.
+	order = np.argsort(clause_precision, kind='stable')
+	clauses = [order[int(round(q / 100.0 * (len(order) - 1)))] for q in percentiles]
+	print("%s clause precision: %s" % (label, " ".join("%.1f%% (p%d, #%d)" % (100.0 * clause_precision[c], q, c) for c, q in zip(clauses, percentiles))))
+	print("%s clause recall at those clauses: %s" % (label, " ".join("%.1f%% (p%d, #%d)" % (100.0 * clause_recall[c], q, c) for c, q in zip(clauses, percentiles))))
+
 def print_leaf_feedback_statistics(tsetlin_machine, min_events):
 	# Each leaf's share of Type I feedback that is Ia, scaled so that 1.0 is the balance point of an included literal:
 	# 1/s without boosting, 1/(s + 1) with boost_true_positive_feedback.
@@ -524,25 +532,7 @@ for r in range(args.runs):
 			
 			print()
 
-			print("Testing clause precision: %.1f%% (p1) %.1f%% (p5) %.1f%% (p10) %.1f%% (p50) %.1f%% (p90) %.1f%% (p95) %.1f%% (p99)" % (
-				100.0 * np.percentile(clause_precision_test, 1),
-				100.0 * np.percentile(clause_precision_test, 5),
-				100.0 * np.percentile(clause_precision_test, 10),
-				100.0 * np.percentile(clause_precision_test, 50),
-				100.0 * np.percentile(clause_precision_test, 90),
-				100.0 * np.percentile(clause_precision_test, 95),
-				100.0 * np.percentile(clause_precision_test, 99))
-			)
-			print("Testing clause recall: %.1f%% (p1) %.1f%% (p5) %.1f%% (p10) %.1f%% (p50) %.1f%% (p90) %.1f%% (p95) %.1f%% (p99)" % (
-				100.0 * np.percentile(clause_recall_test, 1),
-				100.0 * np.percentile(clause_recall_test, 5),
-				100.0 * np.percentile(clause_recall_test, 10),
-				100.0 * np.percentile(clause_recall_test, 50),
-				100.0 * np.percentile(clause_recall_test, 90),
-				100.0 * np.percentile(clause_recall_test, 95),
-				100.0 * np.percentile(clause_recall_test, 99))
-			)
-
+			print_precision_percentile_clauses("Testing", clause_precision_test, clause_recall_test)
 			print()
 
 			print("Mean testing clause precision: %.1f%%" % (100.0*clause_precision_test.mean()))
@@ -550,26 +540,7 @@ for r in range(args.runs):
 
 			print()
 
-			print("Training clause precision: %.1f%% (p1) %.1f%% (p5) %.1f%% (p10) %.1f%% (p50) %.1f%% (p90) %.1f%% (p95) %.1f%% (p99)" % (
-				100.0 * np.percentile(clause_precision_train, 1),
-				100.0 * np.percentile(clause_precision_train, 5),
-				100.0 * np.percentile(clause_precision_train, 10),
-				100.0 * np.percentile(clause_precision_train, 50),
-				100.0 * np.percentile(clause_precision_train, 90),
-				100.0 * np.percentile(clause_precision_train, 95),
-				100.0 * np.percentile(clause_precision_train, 99))
-			)
-
-			print("Training clause recall: %.1f%% (p1) %.1f%% (p5) %.1f%% (p10) %.1f%% (p50) %.1f%% (p90) %.1f%% (p95) %.1f%% (p99)" % (
-				100.0 * np.percentile(clause_recall_train, 1),
-				100.0 * np.percentile(clause_recall_train, 5),
-				100.0 * np.percentile(clause_recall_train, 10),
-				100.0 * np.percentile(clause_recall_train, 50),
-				100.0 * np.percentile(clause_recall_train, 90),
-				100.0 * np.percentile(clause_recall_train, 95),
-				100.0 * np.percentile(clause_recall_train, 99))
-			)
-
+			print_precision_percentile_clauses("Training", clause_precision_train, clause_recall_train)
 			print()
 
 			print("Mean training clause precision: %.1f%%" % (100.0*clause_precision_train.mean()))
