@@ -192,7 +192,9 @@ def default_args(**kwargs):
 	parser.add_argument("--number-of-state-bits", default=8, type=int)
 	parser.add_argument("--number-of-examples", default=10000, type=int)
 	parser.add_argument("--T", default=20, type=int)
-	parser.add_argument("--s", default=10.0, type=float)
+	parser.add_argument("--s", default=60.0, type=float)
+	parser.add_argument("--s2", default=20.0, type=float)
+	parser.add_argument("--switch_epoch", default=5, type=int)
 	parser.add_argument("--clause-sweep-range", default=None, type=int)
 	parser.add_argument('--local-update-p', action='store_true')
 	parser.add_argument("--q", default=1.0, type=float)
@@ -526,7 +528,12 @@ for r in range(args.runs):
 			tsetlin_machine.reset_feedback_statistics()
 		if args.leaf_feedback_statistics is not None:
 			tsetlin_machine.reset_leaf_feedback_statistics()
-		tsetlin_machine.fit(X_train[sample_indices], Y_train[sample_indices])
+
+		if e < args.switch_epoch:
+			tsetlin_machine.fit(X_train[sample_indices], Y_train[sample_indices], args.s)
+		else:
+			tsetlin_machine.fit(X_train[sample_indices], Y_train[sample_indices], args.s2)
+
 		stop_training = time()
 
 		if args.feedback_statistics:
