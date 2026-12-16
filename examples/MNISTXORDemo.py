@@ -61,6 +61,8 @@ if args.generate_data:
 
 	np.savetxt("examples/MNISTXORTrainingData.txt", np.append(X_train, Y_train.reshape((args.number_of_examples, 1)), axis=1), fmt='%d')
 
+	x_mnist_test_count = [X_mnist_test[Y_mnist_test == 0].shape[0], X_mnist_test[Y_mnist_test == 1].shape[0]]
+
 	X_test = np.empty((args.number_of_examples, 28*28*2))
 	Y_test = np.empty(args.number_of_examples)
 	for i in range(args.number_of_examples):
