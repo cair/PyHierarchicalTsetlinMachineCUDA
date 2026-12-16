@@ -256,7 +256,7 @@ class CommonTsetlinMachine():
 		self.propagate_and_group_false_truth_values.prepare("PPiii")
 
 		self.propagate_or_alternatives_false_truth_values = mod_update.get_function("propagate_or_alternatives_false_truth_values")
-		self.propagate_or_alternatives_false_truth_values.prepare("PPiii")
+		self.propagate_or_alternatives_false_truth_values.prepare("PPPiii")
 
 		self.propagate_or_group_false_truth_values_convolution = mod_update.get_function("propagate_or_group_false_truth_values_convolution")
 		self.propagate_or_group_false_truth_values_convolution.prepare("PPPiii")
@@ -599,6 +599,7 @@ class CommonTsetlinMachine():
 					self.propagate_or_alternatives_false_truth_values.prepared_call(
 						self.grid,
 						self.block,
+						self.cuda_rng.state,
 						self.hierarchy_votes[d-1],
 						self.hierarchy_votes[d],
 						self.hierarchy_size[d + 1],

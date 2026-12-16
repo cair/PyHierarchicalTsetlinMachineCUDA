@@ -241,9 +241,9 @@ code_update = """
 				}
 			}
 
-			if (shared_feedback_enabled && component_output > 0.0) {
-				update_probability *= 1.0 / component_output;
-			}
+			//if (shared_feedback_enabled && component_output > 0.0) {
+			//	update_probability *= 1.0 / component_output;
+			//}
 
 			if (curand_uniform(localState) <= update_probability) {
 				if (record) {
@@ -458,10 +458,13 @@ code_update = """
 			}
 		}
 
-		__global__ void propagate_or_alternatives_false_truth_values(float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children, int root)
+		__global__ void propagate_or_alternatives_false_truth_values(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children, int root)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
+
+			/* Copy state to local memory for efficiency */  
+			curandState localState = state[index];
 
 			// If a group node is false, all children are made false.
 			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
@@ -473,13 +476,17 @@ code_update = """
 						}
 					}
 
+					int selected_true_or_alternative = curand(&localState) % true_or_alternatives;
+
+					int true_or_alternatives = 0;
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
-							if (root) {
-								child_input[group_node*number_of_group_node_children + and_factor] = true_or_alternatives;
+							if (true_or_alternatives == selected_true_or_alternative)
+								child_input[group_node*number_of_group_node_children + and_factor] = 1;
 							} else {
-								child_input[group_node*number_of_group_node_children + and_factor] = true_or_alternatives * group_node_output[group_node];
+								child_input[group_node*number_of_group_node_children + and_factor] = -1;
 							}
+							++true_or_alternatives;
 						}
 					}
 				} else if (group_node_output[group_node] == 0) {
@@ -494,6 +501,8 @@ code_update = """
 					}
 				}
 			}
+
+			state[index] = localState;
 		}
 
 		__global__ void propagate_or_group_false_truth_values_convolution(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children, int root)
