@@ -1001,7 +1001,7 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 			seed=seed
 			)
 
-	def fit(self, X, Y):
+	def fit(self, X, Y, s = None):
 		X = X.reshape(X.shape[0], X.shape[1], 1)
 
 		self.number_of_outputs = Y.shape[1]
@@ -1011,7 +1011,7 @@ class MultiOutputTsetlinMachine(CommonTsetlinMachine):
 		self.min_y = None
 		
 		encoded_Y = np.where(Y == 1, self.T, -self.T).astype(np.int32)
-		self._fit(X, encoded_Y)
+		self._fit(X, encoded_Y, s)
 
 		return
 
