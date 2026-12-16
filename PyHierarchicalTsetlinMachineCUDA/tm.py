@@ -232,7 +232,7 @@ class CommonTsetlinMachine():
 		self.leaf_feedback_statistics_gpu = None
 
 		self.update_hierarchy = mod_update.get_function("update_hierarchy")
-		self.update_hierarchy.prepare("PiPPPPiPPPPPii")
+		self.update_hierarchy.prepare("PiPPPPiPPPPPiif")
 
 		self.update_weights = mod_update.get_function("update_weights")
 		self.update_weights.prepare("PiiPPPPii")
@@ -552,7 +552,10 @@ class CommonTsetlinMachine():
 			"included": include.astype(bool)
 		}
 
-	def _fit(self, X, encoded_Y):
+	def _fit(self, X, encoded_Y, s=None):
+		if s == None:
+			s = self.s
+
 		if self.number_of_features_hierarchy != X.shape[1]:
 			print("The number of features spanned by hierarchy does not align with the input data.")
 			sys.exit(-1)
@@ -630,7 +633,8 @@ class CommonTsetlinMachine():
 				encoded_X_hierarchy_training_gpu,
 				Y_gpu,
 				np.int32(e),
-				np.int32(self.stop_clause)
+				np.int32(self.stop_clause),
+				s
 			)
 
 			# Updates the clause weights
