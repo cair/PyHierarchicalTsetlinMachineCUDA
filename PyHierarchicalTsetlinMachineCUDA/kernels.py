@@ -478,10 +478,10 @@ code_update = """
 
 					int selected_true_or_alternative = curand(&localState) % true_or_alternatives;
 
-					int true_or_alternatives = 0;
+					true_or_alternatives = 0;
 					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
 						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
-							if (true_or_alternatives == selected_true_or_alternative)
+							if (true_or_alternatives == selected_true_or_alternative) {
 								child_input[group_node*number_of_group_node_children + and_factor] = 1;
 							} else {
 								child_input[group_node*number_of_group_node_children + and_factor] = -1;
