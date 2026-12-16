@@ -134,15 +134,22 @@ def print_leaf_feedback_statistics(tsetlin_machine, min_events, args, token_lite
 			quantiles(ii[measured] / (type_i + ii)[measured], "%.4f")
 		)
 	)
+	# Correlations use II/(Ia+Ib), not II/Ia: Ia in both the relative share and the denominator would make them
+	# negatively correlated by construction. Ib dominates Ia+Ib, so II/(Ia+Ib) is nearly independent of Ia noise.
+	ii_per_type_i = ii[measured] / type_i[measured]
 	print(
-		"  Spearman correlation of relative share with II/Ia %.2f, with included literals %.2f | II/Ia with included literals %.2f" % (
-			spearman(relative_share[ii_measured], ii_per_ia), spearman(relative_share[measured], literals[measured]), spearman(ii_per_ia, literals[ii_measured])
+		"  Spearman correlation of relative share with II/(Ia+Ib) %.2f, with included literals %.2f | II/(Ia+Ib) with included literals %.2f" % (
+			spearman(relative_share[measured], ii_per_type_i), spearman(relative_share[measured], literals[measured]), spearman(ii_per_type_i, literals[measured])
 		)
 	)
 
 	# Leaf meaning: the tokens a leaf accepts at its position (true when that token is there). With --negate-input,
 	# an included literal eliminates a token, so a leaf accepts every token it has not eliminated.
 	if token_literals.shape[1] != included.shape[1]:
+		print("  Leaf symbols: skipped, leaves have %d literals and one sequence position has %d" % (included.shape[1], token_literals.shape[1]))
+		return
+
+	if active.sum() == 0:
 		return
 
 	accepted = (included.astype(np.int32) @ (1 - token_literals).T) == 0  # (leaves, tokens)
@@ -161,7 +168,7 @@ def print_leaf_feedback_statistics(tsetlin_machine, min_events, args, token_lite
 		("one symbol, some synonyms", (symbols == 1) & (inconsistent > 0)),
 		("several symbols, all synonyms", (symbols > 1) & (symbols < K) & (inconsistent == 0)),
 		("several symbols, mixed synonyms", (symbols > 1) & (inconsistent > 0)),
-		("all symbols (no elimination)", (symbols == K) & (inconsistent == 0)),
+		("all symbols (no elimination)", (symbols == K) & (symbols > 1) & (inconsistent == 0)),
 		("no token (never true)", symbols == 0)
 	)
 
