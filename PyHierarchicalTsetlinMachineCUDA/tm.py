@@ -1334,7 +1334,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 	def clause_precision(self, X, Y):
 		X_transformed = self.transform(X)
 
-		t = 2
+		t = 0
 
 		clause_precision = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
@@ -1352,7 +1352,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 	def clause_recall(self, X, Y):
 		X_transformed = self.transform(X)
 
-		t = 2
+		t = 0
 
 		clause_recall = np.empty(self.number_of_clauses)
 		for i in range(self.number_of_clauses):
