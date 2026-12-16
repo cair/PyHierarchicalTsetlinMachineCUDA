@@ -1074,7 +1074,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 			seed=seed
 			)
 
-	def fit(self, X, Y):
+	def fit(self, X, Y, s = None):
 		X = X.reshape(X.shape[0], X.shape[1], 1)
 
 		self.number_of_outputs = int(np.max(Y) + 1)
@@ -1087,7 +1087,7 @@ class MultiClassCoalescedTsetlinMachine(CommonTsetlinMachine):
 		for i in range(self.number_of_outputs):
 			encoded_Y[:,i] = np.where(Y == i, self.T, -self.T)
 
-		self._fit(X, encoded_Y)
+		self._fit(X, encoded_Y, s)
 
 		return
 
@@ -1150,7 +1150,7 @@ class MultiClassTsetlinMachine:
 
 		self.configured = False
 
-	def fit(self, X, Y):
+	def fit(self, X, Y, s = None):
 		"""Accept a uint32 GPUArray to reuse resident images across fits."""
 		if isinstance(X, GPUArray):
 			if X.dtype != np.uint32 or not X.flags.c_contiguous:
@@ -1207,9 +1207,9 @@ class MultiClassTsetlinMachine:
 				selected_X = gpuarray.empty((balanced_index.size, X.shape[1]), dtype=np.uint32)
 				self.tms[i].select_rows.prepared_call((self.grid[0], 1, 1), (self.block[0], 1, 1),
 					X.gpudata, rows.gpudata, selected_X.gpudata, np.int32(X.shape[1]), np.int32(balanced_index.size))
-				self.tms[i].fit(selected_X, balanced_Y[index])
+				self.tms[i].fit(selected_X, balanced_Y[index], s)
 			else:
-				self.tms[i].fit(X[balanced_index[index]], balanced_Y[index])
+				self.tms[i].fit(X[balanced_index[index]], balanced_Y[index], s)
 		return
 
 	def score(self, X):
@@ -1317,7 +1317,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 			seed=seed
 			)
 
-	def fit(self, X, Y):
+	def fit(self, X, Y, s = None):
 		X = X.reshape(X.shape[0], X.shape[1], 1)
 
 		self.number_of_outputs = 1
@@ -1327,7 +1327,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 		
 		encoded_Y = np.where(Y == 1, self.T, -self.T).astype(np.int32)
 
-		self._fit(X, encoded_Y)
+		self._fit(X, encoded_Y, s)
 
 		return
 
@@ -1437,7 +1437,7 @@ class TsetlinMachineChain:
 
 		self.configured = False
 
-	def fit(self, X, Y):
+	def fit(self, X, Y, s = None):
 		if not self.configured:
 			self.tms = []
 			for i in range(self.number_of_tsetlin_machines):
@@ -1475,7 +1475,7 @@ class TsetlinMachineChain:
 			if not mask.any():
 				break
 			
-			self.tms[i].fit(X[mask], Y[mask])
+			self.tms[i].fit(X[mask], Y[mask], s)
 
 			if self.chain_aggregation == "replace":
 				class_sums[mask] = self.tms[i].score(X[mask])
@@ -1582,7 +1582,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 			seed=seed
 			)
 
-	def fit(self, X, Y):
+	def fit(self, X, Y, s = None):
 		X = X.reshape(X.shape[0], X.shape[1], 1)
 		
 		self.number_of_outputs = 1
@@ -1593,7 +1593,7 @@ class RegressionTsetlinMachine(CommonTsetlinMachine):
 	
 		encoded_Y = ((Y - self.min_y)/(self.max_y - self.min_y)*self.T).astype(np.int32)
 			
-		self._fit(X, encoded_Y)
+		self._fit(X, encoded_Y, s)
 
 		return
 
