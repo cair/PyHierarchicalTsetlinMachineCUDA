@@ -194,7 +194,7 @@ def default_args(**kwargs):
 	parser.add_argument("--T", default=20, type=int)
 	parser.add_argument("--s", default=60.0, type=float)
 	parser.add_argument("--s2", default=20.0, type=float)
-	parser.add_argument("--switch_epoch", default=5, type=int)
+	parser.add_argument("--switch-epoch", default=5, type=int)
 	parser.add_argument("--clause-sweep-range", default=None, type=int)
 	parser.add_argument('--local-update-p', action='store_true')
 	parser.add_argument("--q", default=1.0, type=float)
