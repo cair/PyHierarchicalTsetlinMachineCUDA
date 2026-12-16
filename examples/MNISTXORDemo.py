@@ -66,8 +66,8 @@ if args.generate_data:
 	for i in range(args.number_of_examples):
 		x = np.random.randint(2, size=(2))
 
-		X_test[i,:28*28] = X_mnist_train[Y_mnist_train == x[0]][np.random.randint(x_mnist_train_count[x[0]])]
-		X_test[i,28*28:] = X_mnist_train[Y_mnist_train == x[1]][np.random.randint(x_mnist_train_count[x[1]])]	
+		X_test[i,:28*28] = X_mnist_test[Y_mnist_test == x[0]][np.random.randint(x_mnist_test_count[x[0]])]
+		X_test[i,28*28:] = X_mnist_test[Y_mnist_test == x[1]][np.random.randint(x_mnist_test_count[x[1]])]	
 
 		Y_test[i] = np.logical_xor(x[0], x[1])
 
