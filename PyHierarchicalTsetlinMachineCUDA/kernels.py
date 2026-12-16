@@ -693,7 +693,8 @@ code_update = """
 
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					#if LOCAL_UPDATE_P
-						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
+						//float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
+						float local_class_sum = clause_output[clause] > 0 ? clause_weights[class_id*CLAUSES + clause] * clause_output[clause] : class_sum[class_id];
 					#else
 						float local_class_sum = class_sum[class_id];
 					#endif
