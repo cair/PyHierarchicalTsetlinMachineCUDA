@@ -26,7 +26,7 @@ import argparse
 import itertools
 import math
 from sklearn.metrics import precision_score, recall_score, accuracy_score
-from scipy.stats import zipfian
+from scipy.stats import zipfian, spearmanr
 import math
 import os
 
@@ -75,35 +75,107 @@ def print_precision_percentile_clauses(label, clause_precision, clause_recall, p
 	print("%s clause precision: %s" % (label, " ".join("%.1f%% (p%d, #%d)" % (100.0 * clause_precision[c], q, c) for c, q in zip(clauses, percentiles))))
 	print("%s clause recall at those clauses: %s" % (label, " ".join("%.1f%% (p%d, #%d)" % (100.0 * clause_recall[c], q, c) for c, q in zip(clauses, percentiles))))
 
-def print_leaf_feedback_statistics(tsetlin_machine, min_events):
-	# Each leaf's share of Type I feedback that is Ia, scaled so that 1.0 is the balance point of an included literal:
-	# 1/s without boosting, 1/(s + 1) with boost_true_positive_feedback.
+def leaf_token_literals(args, number_of_features_per_sequence_element):
+	"""Literal values a leaf (one sequence position) sees for each token placed there, shape (tokens, literals)."""
+	tokens = np.eye(number_of_features_per_sequence_element, dtype=np.int32)
+	if args.negate_input:
+		tokens = 1 - tokens
+	if args.append_negated:
+		tokens = np.concatenate((tokens, 1 - tokens), axis=1)
+	return tokens
+
+def print_leaf_feedback_statistics(tsetlin_machine, min_events, args, token_literals):
 	lfs = tsetlin_machine.get_leaf_feedback_statistics()
 	ia, ib, ii, literals = lfs["ia"].ravel(), lfs["ib"].ravel(), lfs["ii"].ravel(), lfs["included_literals"].ravel()
-	balance = 1.0/(tsetlin_machine.s + 1) if tsetlin_machine.boost_true_positive_feedback else 1.0/tsetlin_machine.s
-	type_i = ia + ib
-	measured = type_i >= min_events
+	included = lfs["included"].reshape((ia.size, -1))
 	pct = (1, 10, 50, 90, 99)
 
-	def quantiles(values):
+	def quantiles(values, format="%.2f"):
+		values = np.asarray(values, dtype=float)
 		if values.size == 0:
 			return "-"
-		return " ".join("%.2f (p%d)" % (v, q) for v, q in zip(np.percentile(values, pct), pct))
+		return " ".join((format + " (p%d)") % (v, q) for v, q in zip(np.percentile(values, pct), pct))
 
-	scaled = ia[measured] / type_i[measured] / balance
-	with_literals = literals[measured] > 0
-	pooled = ia.sum() / max(1, type_i.sum()) / balance
+	def median(values):
+		return "%.2f" % np.median(values) if len(values) > 0 else "-"
+
+	def spearman(a, b):
+		if a.size < 3 or np.all(a == a[0]) or np.all(b == b[0]):
+			return float('nan')
+		return spearmanr(a, b)[0]
+
+	# Type I balance: each leaf's share of Type I feedback that is Ia, scaled so that 1.0 is the balance point of
+	# an included literal (1/s without boosting, 1/(s + 1) with boost_true_positive_feedback).
+	balance = 1.0/(tsetlin_machine.s + 1) if tsetlin_machine.boost_true_positive_feedback else 1.0/tsetlin_machine.s
+	type_i = ia + ib
+	active = type_i + ii > 0
+	measured = type_i >= min_events
+	relative_share = np.full(ia.size, np.nan)
+	relative_share[measured] = ia[measured] / type_i[measured] / balance
+	with_literals = literals > 0
 	print(
 		"Leaf feedback: %d leaves, %d with >= %d Ia+Ib events, %d with none | Ia/(Ia+Ib) relative to balance %.2f%%: pooled %.2f, per leaf %s" % (
-			ia.size, measured.sum(), min_events, (type_i + ii == 0).sum(), 100*balance, pooled, quantiles(scaled)
+			ia.size, measured.sum(), min_events, (~active).sum(), 100*balance, ia.sum() / max(1, type_i.sum()) / balance, quantiles(relative_share[measured])
 		)
 	)
 	print(
 		"  Leaves with included literals: %d, relative share %s, included literals %s | Empty leaves: %d, relative share %s" % (
-			with_literals.sum(), quantiles(scaled[with_literals]), quantiles(literals[measured][with_literals].astype(float)),
-			(~with_literals).sum(), quantiles(scaled[~with_literals])
+			(measured & with_literals).sum(), quantiles(relative_share[measured & with_literals]), quantiles(literals[measured & with_literals]),
+			(measured & ~with_literals).sum(), quantiles(relative_share[measured & ~with_literals])
 		)
 	)
+
+	# Type II: pushes the false, excluded literals of a true leaf towards include, with probability 1 per event.
+	ii_measured = measured & (ia > 0)
+	ii_per_ia = ii[ii_measured] / ia[ii_measured]
+	print(
+		"  Type II: pooled II/Ia %.3f, II/(Ia+Ib+II) %.4f | per leaf II/Ia %s | II/(Ia+Ib+II) %s" % (
+			ii.sum() / max(1, ia.sum()), ii.sum() / max(1, (type_i + ii).sum()), quantiles(ii_per_ia, "%.3f"),
+			quantiles(ii[measured] / (type_i + ii)[measured], "%.4f")
+		)
+	)
+	print(
+		"  Spearman correlation of relative share with II/Ia %.2f, with included literals %.2f | II/Ia with included literals %.2f" % (
+			spearman(relative_share[ii_measured], ii_per_ia), spearman(relative_share[measured], literals[measured]), spearman(ii_per_ia, literals[ii_measured])
+		)
+	)
+
+	# Leaf meaning: the tokens a leaf accepts at its position (true when that token is there). With --negate-input,
+	# an included literal eliminates a token, so a leaf accepts every token it has not eliminated.
+	if token_literals.shape[1] != included.shape[1]:
+		return
+
+	accepted = (included.astype(np.int32) @ (1 - token_literals).T) == 0  # (leaves, tokens)
+	V, K, S = args.non_informative_vocabulary_size, args.number_of_informative_symbols, args.number_of_synonyms
+	per_symbol = accepted[:, V:V + K*S].reshape((-1, K, S)).sum(axis=-1)  # accepted synonyms per symbol
+	touched = per_symbol > 0
+	symbols = touched.sum(axis=1)
+	tokens = per_symbol.sum(axis=1)
+	inconsistent = (touched & (per_symbol < S)).sum(axis=1)  # symbols with some synonyms accepted, others eliminated
+	purity = per_symbol.max(axis=1) / np.maximum(1, tokens)  # share of accepted tokens from the dominant symbol
+	completeness = tokens / np.maximum(1, S*symbols)  # share of the synonyms of the accepted symbols that are accepted
+	noise = accepted[:, :V].any(axis=1) if args.number_of_non_informative_symbols > 0 else np.zeros(ia.size, dtype=bool)
+
+	categories = (
+		("one symbol, all synonyms", (symbols == 1) & (inconsistent == 0)),
+		("one symbol, some synonyms", (symbols == 1) & (inconsistent > 0)),
+		("several symbols, all synonyms", (symbols > 1) & (symbols < K) & (inconsistent == 0)),
+		("several symbols, mixed synonyms", (symbols > 1) & (inconsistent > 0)),
+		("all symbols (no elimination)", (symbols == K) & (inconsistent == 0)),
+		("no token (never true)", symbols == 0)
+	)
+
+	print(
+		"  Leaf symbols (%d active leaves): accepted symbols %s | purity %s | completeness %s | mixed-synonym symbols per leaf %.2f%s" % (
+			active.sum(), quantiles(symbols[active], "%.0f"), quantiles(purity[active & (tokens > 0)]), quantiles(completeness[active & (tokens > 0)]),
+			inconsistent[active].mean(), (" | accepting non-informative tokens %d" % (noise & active).sum()) if args.number_of_non_informative_symbols > 0 else ""
+		)
+	)
+	print("  " + " | ".join(
+		"%s: %d (share %s, II/Ia %s)" % (
+			name, (mask & active).sum(), median(relative_share[mask & measured]), median(ii[mask & ii_measured] / ia[mask & ii_measured])
+		) for name, mask in categories
+	))
 
 def default_args(**kwargs):
 	parser = argparse.ArgumentParser()
@@ -464,7 +536,7 @@ for r in range(args.runs):
 			)
 
 		if args.leaf_feedback_statistics is not None:
-			print_leaf_feedback_statistics(tsetlin_machine, args.leaf_feedback_statistics)
+			print_leaf_feedback_statistics(tsetlin_machine, args.leaf_feedback_statistics, args, leaf_token_literals(args, number_of_features_per_sequence_element))
 
 		start_testing = time()
 		Y_test_pred = tsetlin_machine.predict(X_test)

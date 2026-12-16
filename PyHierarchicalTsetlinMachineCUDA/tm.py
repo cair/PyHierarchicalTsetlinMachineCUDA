@@ -529,7 +529,8 @@ class CommonTsetlinMachine():
 		Dict of arrays of shape (number_of_clauses, number_of_ta_teams):
 		"ia" Type Ia applied on a true leaf (true literals rewarded towards include),
 		"ib" Type Ib applied (false leaf, or literal budget exceeded; all TAs pushed towards exclude with probability 1/s),
-		"ii" Type II applied, and "included_literals". Without boosting, an included literal is in balance
+		"ii" Type II applied, "included_literals", and "included" (shape (..., number_of_literals_per_leaf), the include
+		action of each literal). Without boosting, an included literal is in balance
 		when ia/(ia + ib) = 1/s (1/(s + 1) with boost_true_positive_feedback).
 		"""
 		counts = np.zeros(self.number_of_clauses*self.number_of_ta_teams*3, dtype=np.uint32)
@@ -547,7 +548,8 @@ class CommonTsetlinMachine():
 			"ia": counts[:, :, 0],
 			"ib": counts[:, :, 1],
 			"ii": counts[:, :, 2],
-			"included_literals": include.sum(axis=-1)
+			"included_literals": include.sum(axis=-1),
+			"included": include.astype(bool)
 		}
 
 	def _fit(self, X, encoded_Y):
