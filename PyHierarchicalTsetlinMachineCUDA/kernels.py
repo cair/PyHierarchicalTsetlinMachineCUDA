@@ -241,9 +241,9 @@ code_update = """
 				}
 			}
 
-			//if (shared_feedback_enabled && component_output > 0.0) {
-			//	update_probability *= 1.0 / component_output;
-			//}
+			if (shared_feedback_enabled && component_output > 0.0) {
+				update_probability *= 1.0 / component_output;
+			}
 
 			if (curand_uniform(localState) <= update_probability) {
 				if (record) {
