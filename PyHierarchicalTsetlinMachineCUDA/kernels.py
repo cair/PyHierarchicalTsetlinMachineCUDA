@@ -187,7 +187,7 @@ code_update = """
 			}
 		}
 
-		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, float component_output, int *X, int y, float class_sum, unsigned int *leaf_statistics, float s)
+		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, float component_output, int *X, int y, float local_class_sum, float global_class_sum, unsigned int *leaf_statistics, float s)
 		{
 			int target;
 			if (y == THRESHOLD) {
@@ -195,7 +195,7 @@ code_update = """
 			} else if (y == -THRESHOLD) {
 				target = -1;
 			} else {
-				target = 1 - 2*(class_sum > y);
+				target = 1 - 2*(global_class_sum > y);
 			}
 
 			if (target == -1 && curand_uniform(localState) > 1.0*Q/max(1, number_of_outputs-1)) {
@@ -204,6 +204,13 @@ code_update = """
 
 			int sign = (*clause_weight >= 0) - (*clause_weight < 0);
 		
+			float class_sum;
+			if (target*sign < 0) {
+				class_sum = global_class_sum;
+			} else {
+				class_sum = local_class_sum;
+			}
+
 			float update_probability;
 			#if CONSTANT_UPDATE_P == 1
 				update_probability = 1.0;
@@ -760,18 +767,26 @@ code_update = """
 				for (unsigned long long class_id = 0; class_id < number_of_outputs; ++class_id) {
 					#if LOCAL_UPDATE_P
 						float local_class_sum = clause_weights[class_id*CLAUSES + clause] * clause_output[clause];
-						//float local_class_sum = clause_output[clause] > 0 ? clause_weights[class_id*CLAUSES + clause] * clause_output[clause] : class_sum[class_id];
 					#else
 						float local_class_sum = class_sum[class_id];
 					#endif
-	
+					
+					float global_class_sum = class_sum[class_id];
+
+
 					if (local_class_sum > THRESHOLD) {
 						local_class_sum = THRESHOLD;
 					} else if (local_class_sum < -THRESHOLD) {
 						local_class_sum = -THRESHOLD;
 					}
 
-					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component], &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum, leaf_statistics, s);
+					if (global_class_sum > THRESHOLD) {
+						global_class_sum = THRESHOLD;
+					} else if (global_class_sum < -THRESHOLD) {
+						global_class_sum = -THRESHOLD;
+					}
+
+					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component], &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum, global_class_sum, leaf_statistics, s);
 				}
 			}
 		
