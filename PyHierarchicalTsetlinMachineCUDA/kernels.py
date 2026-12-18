@@ -206,7 +206,7 @@ code_update = """
 		
 			float class_sum;
 			if (target*sign < 0) {
-				class_sum = global_class_sum;
+				class_sum = local_class_sum; //global_class_sum;
 			} else {
 				class_sum = local_class_sum;
 			}
