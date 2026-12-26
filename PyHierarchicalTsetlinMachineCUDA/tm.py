@@ -516,16 +516,7 @@ class CommonTsetlinMachine():
 						self.hierarchy_size[d + 1],
 						self.hierarchy_structure[d][1]
 					)
-				elif self.hierarchy_structure[d][0] != OR_GROUP_CONVOLUTION:
-					self.propagate_and_group_false_truth_values.prepared_call(
-						self.grid,
-						self.block,
-						self.hierarchy_votes[d-1],
-						self.hierarchy_votes[d],
-						self.hierarchy_size[d + 1],
-						self.hierarchy_structure[d][1]
-					)
-				else:
+				elif self.hierarchy_structure[d][0] == OR_GROUP_CONVOLUTION:
 					self.propagate_or_group_false_truth_values_convolution.prepared_call(
 						self.grid,
 						self.block,
@@ -535,7 +526,16 @@ class CommonTsetlinMachine():
 						self.hierarchy_size[d + 1],
 						self.hierarchy_structure[d][1]
 					)
-
+				else:
+					self.propagate_and_group_false_truth_values.prepared_call(
+						self.grid,
+						self.block,
+						self.hierarchy_votes[d-1],
+						self.hierarchy_votes[d],
+						self.hierarchy_size[d + 1],
+						self.hierarchy_structure[d][1]
+					)
+					
 			# Updates the clause components (leaves) based on the propagated truth values
 			self.update_hierarchy.prepared_call(
 				self.grid,
