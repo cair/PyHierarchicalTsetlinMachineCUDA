@@ -8,6 +8,7 @@ def default_args(**kwargs):
 	parser = argparse.ArgumentParser()
 	parser.add_argument("--epochs", default=1000, type=int)
 	parser.add_argument("--runs", default=10, type=int)
+	parser.add_argument('--feedback-sampling', default=None, choices=['uniform', 'proportional'])
 	parser.add_argument("--number-of-clauses", default=32, type=int)
 	parser.add_argument("--number-of-state-bits", default=7, type=int)
 	parser.add_argument("--T", default=250, type=int)
@@ -47,6 +48,7 @@ for r in range(args.runs):
 			args.number_of_clauses * 3 * args.number_of_alternatives_1 * 2 * args.number_of_alternatives_2 * 2 / 12,
 			args.T,
 			args.s,
+			feedback_sampling=args.feedback_sampling,
 			literal_budget=args.literal_budget,
 			weighted_clauses=args.weighted_clauses,
 			binary_inference=args.binary_inference,
@@ -65,6 +67,7 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			feedback_sampling=args.feedback_sampling,
 			literal_budget=args.literal_budget,
 			weighted_clauses=args.weighted_clauses,
 			binary_inference=args.binary_inference,
