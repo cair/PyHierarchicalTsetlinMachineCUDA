@@ -76,6 +76,7 @@ def default_args(**kwargs):
 	parser.add_argument("--number-of-examples", default=10000, type=int)
 	parser.add_argument("--T", default=20, type=int)
 	parser.add_argument("--s", default=10.0, type=float)
+	parser.add_argument('--uniform-feedback-sampling', action='store_true')
 	parser.add_argument("--clause-sweep-range", default=None, type=int)
 	parser.add_argument('--local-update-p', action='store_true')
 	parser.add_argument("--q", default=1.0, type=float)
@@ -278,11 +279,12 @@ for r in range(args.runs):
 			args.number_of_clauses * args.number_of_or_alternatives * args.number_of_or_alternatives_interior,
 			args.T,
 			args.s,
+			uniform_feedback_sampling=args.uniform_feedback_sampling, 
 			clause_sweep_range=args.clause_sweep_range,
 			local_update_p=args.local_update_p,
 			q=args.q,
-			type_ia_ii_ratio_clauses = args.type_ia_ii_ratio_clauses,
-			type_ia_ii_ratio_weights = args.type_ia_ii_ratio_weights,
+			type_ia_ii_ratio_clauses=args.type_ia_ii_ratio_clauses,
+			type_ia_ii_ratio_weights=args.type_ia_ii_ratio_weights,
 			clause_weight_update_ratio=args.clause_weight_update_ratio,
 			literal_budget=args.literal_budget,
 			weighted_clauses=args.weighted_clauses,
@@ -303,6 +305,7 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			uniform_feedback_sampling=args.uniform_feedback_sampling, 
 			clause_sweep_range=args.clause_sweep_range,
 			local_update_p=args.local_update_p,
 			q=args.q,
@@ -331,6 +334,7 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			uniform_feedback_sampling=args.uniform_feedback_sampling,
 			clause_sweep_range=args.clause_sweep_range,
 			local_update_p=args.local_update_p,
 			q=args.q,
@@ -359,6 +363,7 @@ for r in range(args.runs):
 			args.number_of_clauses,
 			args.T,
 			args.s,
+			uniform_feedback_sampling=args.uniform_feedback_sampling,
 			clause_sweep_range=args.clause_sweep_range,
 			local_update_p=args.local_update_p,
 			q=args.q,
@@ -592,8 +597,8 @@ for r in range(args.runs):
 					100.0 * np.percentile(clause_recall_test, 90),
 					100.0 * np.percentile(clause_recall_test, 95),
 					100.0 * np.percentile(clause_recall_test, 99),
-					100.0*clause_precision_test.mean(),
-					100.0*clause_recall_test.mean(),
+					100.0 * clause_precision_test.mean(),
+					100.0 * clause_recall_test.mean(),
 					100.0 * np.percentile(max_example_precision, 1),
 					100.0 * np.percentile(max_example_precision, 5),
 					100.0 * np.percentile(max_example_precision, 10),
