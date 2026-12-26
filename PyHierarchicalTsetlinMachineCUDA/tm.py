@@ -50,6 +50,7 @@ class CommonTsetlinMachine():
 			number_of_clauses,
 			T,
 			s,
+			uniform_feedback_sampling=False,	
 			clause_sweep_range=None,
 			local_update_p=False,
 			q=1.0,
@@ -62,7 +63,7 @@ class CommonTsetlinMachine():
 			binary_inference=False,
 			and_group_normalization=False,
 			clip_weights=False,
-			hierarchy_structure=None,
+			hierarchy_structure=(AND_GROUP, 1),
 			boost_true_positive_feedback=1,
 			number_of_state_bits=8,
 			append_negated=True,
@@ -75,6 +76,8 @@ class CommonTsetlinMachine():
 		self.number_of_state_bits = number_of_state_bits
 		self.T = float(T)
 		self.s = s
+		self.uniform_feedback_sampling = uniform_feedback_sampling
+
 		if clause_sweep_range == None:
 			self.clause_sweep_range = self.number_of_clauses
 		else:
@@ -248,6 +251,9 @@ class CommonTsetlinMachine():
 
 		self.propagate_and_group_false_truth_values = mod_update.get_function("propagate_and_group_false_truth_values")
 		self.propagate_and_group_false_truth_values.prepare("PPii")
+
+		self.propagate_or_alternatives_false_truth_values_with_uniform_sampling = mod_update.get_function("propagate_or_alternatives_false_truth_values_with_uniform_sampling")
+		self.propagate_or_alternatives_false_truth_values_with_uniform_sampling.prepare("PPPii")
 
 		self.propagate_or_group_false_truth_values_convolution = mod_update.get_function("propagate_or_group_false_truth_values_convolution")
 		self.propagate_or_group_false_truth_values_convolution.prepare("PPPii")
@@ -500,7 +506,17 @@ class CommonTsetlinMachine():
 			# Propagates the root value and any intermittent node values back to the leaves.
 			# The purpose is to determine which leaves only has True nodes on the path from leaf to root.
 			for d in range(self.depth-1, 0, -1):
-				if self.hierarchy_structure[d][0] != OR_GROUP_CONVOLUTION:
+				if self.hierarchy_structure[d][0] == OR_ALTERNATIVES and self.uniform_feedback_sampling:
+					self.propagate_or_alternatives_false_truth_values_with_uniform_sampling.prepared_call(
+						self.grid,
+						self.block,
+						self.cuda_rng.state,
+						self.hierarchy_votes[d-1],
+						self.hierarchy_votes[d],
+						self.hierarchy_size[d + 1],
+						self.hierarchy_structure[d][1]
+					)
+				elif self.hierarchy_structure[d][0] != OR_GROUP_CONVOLUTION:
 					self.propagate_and_group_false_truth_values.prepared_call(
 						self.grid,
 						self.block,
@@ -1162,31 +1178,7 @@ class MultiClassTsetlinMachine:
 		self.configured = True
 
 class TsetlinMachine(CommonTsetlinMachine):
-	def __init__(
-			self,
-			number_of_clauses,
-			T,
-			s,
-			clause_sweep_range=None,
-			local_update_p=False,
-			q=1.0,
-			type_ia_ii_ratio_clauses=1.0,
-			type_ia_ii_ratio_weights=1.0,
-			clause_weight_update_ratio=1.0,
-			literal_budget=None,
-			no_clipping=False,
-			constant_update_p=0,
-			binary_inference=False,
-			and_group_normalization=False,
-			weighted_clauses=False,
-			hierarchy_structure=((AND_GROUP, 1)),
-			boost_true_positive_feedback=1,
-			number_of_state_bits=8,
-			append_negated=True,
-			grid=(16*13,1,1),
-			block=(128,1,1),
-			seed=None
-			):
+	def __init__(self, *args, weighted_clauses=False, **kwargs):
 
 		self.negative_clauses = 1
 		self.flip_polarity = 0
@@ -1196,29 +1188,7 @@ class TsetlinMachine(CommonTsetlinMachine):
 		else:
 			self.tm_type = VANILLA_TM
 
-		super().__init__(
-			number_of_clauses,
-			T,
-			s,
-			clause_sweep_range=clause_sweep_range,
-			local_update_p=local_update_p,
-			q=q,
-			type_ia_ii_ratio_clauses=type_ia_ii_ratio_clauses,
-			type_ia_ii_ratio_weights=type_ia_ii_ratio_weights,
-			clause_weight_update_ratio=clause_weight_update_ratio,
-			literal_budget=literal_budget,
-			no_clipping=no_clipping,
-			constant_update_p=constant_update_p,
-			binary_inference=binary_inference,
-			and_group_normalization=and_group_normalization,
-			hierarchy_structure=hierarchy_structure,
-			boost_true_positive_feedback=boost_true_positive_feedback,
-			number_of_state_bits=number_of_state_bits,
-			append_negated=append_negated,
-			grid=grid,
-			block=block,
-			seed=seed
-			)
+		super().__init__(*args, **kwargs)
 
 	def fit(self, X, Y):
 		X = X.reshape(X.shape[0], X.shape[1], 1)
