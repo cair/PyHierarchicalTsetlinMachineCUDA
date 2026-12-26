@@ -761,3 +761,187 @@ code_clauses = """
 		}
 	}
 """
+
+code_training = r"""
+__device__ inline bool matches(unsigned *ta, int *row)
+{
+    for (int k = 0; k < TA_CHUNKS_PER_LEAF; ++k) {
+        unsigned action = ta[(k + 1) * STATE_BITS - 1];
+        if (k == TA_CHUNKS_PER_LEAF - 1) action &= FILTER_HIERARCHICAL;
+        if (action & ~row[k]) return false;
+    }
+    return true;
+}
+
+__device__ inline float margin(float total, int weight, float root)
+{
+    if (LOCAL_UPDATE_P) total = weight * root;
+    return fminf(THRESHOLD, fmaxf(-THRESHOLD, total));
+}
+"""
+
+code_train_tree = r"""
+// One block shares all node votes. Thread slots preserve the original RNG
+// indices even when there are more clause components than threads.
+extern "C" __global__ __launch_bounds__(THREADS) void train_tree(
+    curandState *rng, unsigned *states, int *weights, float **output,
+    float *score, int *X, int *Y, int *completed, int rows, int type)
+{
+    const int t = threadIdx.x, owners = CLAUSES * COMPONENTS;
+    const int words = TA_CHUNKS_PER_LEAF * STATE_BITS;
+    __shared__ float votes[VOTES], total;
+    float *roots = votes + VOTES - CLAUSES;
+    curandState local[SLOTS];
+    unsigned ta[SLOTS][words];
+    int base[SLOTS];
+    #pragma unroll
+    for (int s = 0; s < SLOTS; ++s) {
+        int i = t + s * THREADS;
+        if (i >= owners) continue;
+        local[s] = rng[i];
+        for (int j = 0; j < words; ++j) ta[s][j] = states[i * words + j];
+        // Alternatives reuse input chunks, groups concatenate them.
+        int leaf = i % COMPONENTS, stride = TA_CHUNKS_PER_LEAF;
+        base[s] = 0;
+        for (int d = 0; d < DEPTH - 1; ++d) {
+            if (op[d] == AND_GROUP || op[d] == OR_GROUP) {
+                base[s] += (leaf % factor[d]) * stride;
+                stride *= factor[d];
+            }
+            leaf /= factor[d];
+        }
+    }
+    int e = 0;
+    for (; e < rows; ++e) {
+        int *row = X + (size_t)e * LITERAL_CHUNKS;
+        #pragma unroll
+        for (int s = 0; s < SLOTS; ++s) {
+            int i = t + s * THREADS;
+            if (i < owners) votes[i] = matches(ta[s], row + base[s]);
+        }
+        __syncthreads();
+        for (int d = 0; d < DEPTH - 1; ++d) {
+            bool product = op[d] == AND_GROUP || op[d] == AND_ALTERNATIVES;
+            for (int i = t; i < offset[d+2] - offset[d+1]; i += THREADS) {
+                float value = product ? 1 : 0;
+                for (int j = 0; j < factor[d]; ++j) {
+                    float child = votes[offset[d] + i * factor[d] + j];
+                    value = product ? value * child : value + child;
+                }
+                votes[offset[d+1] + i] = value;
+            }
+            __syncthreads();
+        }
+        if (t == 0) {
+            long long sum = 0, bound = 0;
+            for (int c = 0; c < CLAUSES; ++c) {
+                long long vote = BINARY_INFERENCE ? (roots[c] > 0) : roots[c];
+                long long term = weights[c] * vote;
+                sum += term;
+                bound += term < 0 ? -term : term;
+                if (bound > (1LL << 24)) break;
+            }
+            total = bound > (1LL << 24) ? NAN : (float)sum;
+        }
+        // Propagate false ancestors before applying leaf feedback.
+        for (int d = DEPTH - 2; d >= 0; --d) {
+            for (int i = t; i < offset[d+1] - offset[d]; i += THREADS)
+                if (!votes[offset[d+1] + i / factor[d]]) votes[offset[d] + i] = 0;
+            __syncthreads();
+        }
+        if (isnan(total)) break;
+        if (t == 0) *score = total;
+        #pragma unroll
+        for (int s = 0; s < SLOTS; ++s) {
+            int i = t + s * THREADS, c = i / COMPONENTS;
+            if (i < owners)
+                update_component_hierarchy(&local[s], 1, weights + c, ta[s], votes[i] > 0,
+                    row + base[s], Y[e], margin(total, weights[c], roots[c]));
+        }
+        __syncthreads();
+        if (type == WEIGHTED_TM) {
+            // Weight feedback consumes the RNG of the clause index.
+            for (int c = t; c < CLAUSES; c += THREADS)
+                update_clause_weight(&local[c / THREADS], type, 1, weights + c,
+                    roots[c] > 0, Y[e], margin(total, weights[c], roots[c]));
+            __syncthreads();
+        }
+    }
+    if (t == 0) *completed = e;
+    for (int d = 0; d < DEPTH; ++d)
+        for (int i = t; i < offset[d+1] - offset[d]; i += THREADS)
+            output[d][i] = votes[offset[d] + i];
+    #pragma unroll
+    for (int s = 0; s < SLOTS; ++s) {
+        int i = t + s * THREADS;
+        if (i >= owners) continue;
+        rng[i] = local[s];
+        for (int j = 0; j < words; ++j) states[i * words + j] = ta[s][j];
+    }
+}
+"""
+
+code_train_flat = r"""
+#include <cooperative_groups.h>
+
+__device__ inline long long warp_sum(long long value)
+{
+    for (int step = 16; step; step /= 2)
+        value += __shfl_xor_sync(0xffffffff, value, step);
+    return value;
+}
+
+// One thread per clause, with the same RNG owner for both feedback steps.
+extern "C" __global__ void train_flat(curandState *rng, unsigned *states, int *weights,
+    float *leaves, float *roots, float *score, int *X, int *Y, int *completed,
+    int rows, int type)
+{
+    auto grid = cooperative_groups::this_grid();
+    const int c = blockIdx.x * blockDim.x + threadIdx.x;
+    const int lane = threadIdx.x % 32, warps = (CLAUSES + 31) / 32;
+    const int words = TA_CHUNKS_PER_LEAF * STATE_BITS;
+    unsigned ta[words];
+    curandState local;
+    if (c < CLAUSES) {
+        local = rng[c];
+        for (int i = 0; i < words; ++i) ta[i] = states[c * words + i];
+    }
+    int e = 0;
+    bool match = false;
+    for (; e < rows; ++e) {
+        int *row = X + (size_t)e * LITERAL_CHUNKS;
+        match = c < CLAUSES && matches(ta, row);
+
+        // Two alternating sets of warp sums fit in roots for CLAUSES >= 32.
+        // Readers can finish while faster warps start the next sample.
+        longlong2 *partial = (longlong2 *)roots + (e & 1) * warps;
+        long long vote = match ? weights[c] : 0;
+        long long sum = warp_sum(vote), bound = warp_sum(vote < 0 ? -vote : vote);
+        if (lane == 0 && c < CLAUSES)
+            partial[c / 32] = make_longlong2(sum, bound);
+        grid.sync();
+        sum = bound = 0;
+        for (int i = lane; i < warps; i += 32) {
+            sum += partial[i].x;
+            bound += partial[i].y;
+        }
+        // Resume on the original path if float addition could round differently.
+        if (warp_sum(bound) > (1LL << 24)) break;
+        float total = warp_sum(sum);
+        if (c == 0) *score = total;
+        if (c < CLAUSES) {
+            float feedback = margin(total, weights[c], match);
+            update_component_hierarchy(&local, 1, weights + c, ta, match, row, Y[e], feedback);
+            if (type == WEIGHTED_TM)
+                update_clause_weight(&local, type, 1, weights + c, match, Y[e], feedback);
+        }
+    }
+    grid.sync(); // All readers are done with the scratch buffer.
+    if (c == 0) *completed = e;
+    if (c < CLAUSES) {
+        roots[c] = leaves[c] = match;
+        for (int i = 0; i < words; ++i) states[c * words + i] = ta[i];
+        rng[c] = local;
+    }
+}
+"""
