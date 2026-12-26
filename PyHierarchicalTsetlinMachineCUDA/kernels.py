@@ -304,10 +304,10 @@ code_update = """
 				// Add OR addends
 
 				int or_alternatives_vote_sum = 0;
-				for (int or_addend = 0; or_addend < number_of_or_group_addends; ++or_addend) {
+				for (int or_alternative = 0; or_alternative < number_of_or_group_addends; ++or_alternative) {
 					// Aggregate votes from each child node through addition
 
-					or_alternatives_vote_sum += child_input[or_group_node*number_of_or_group_addends + or_addend];
+					or_alternatives_vote_sum += child_input[or_group_node*number_of_or_group_addends + or_alternative];
 				}
 
 				or_group_node_output[or_group_node] = or_alternatives_vote_sum;
@@ -325,11 +325,11 @@ code_update = """
 
 				int max_vote_sum = 0;
         
-				for (int or_addend = 0; or_addend < number_of_or_group_addends; ++or_addend) {
+				for (int or_alternative = 0; or_alternative < number_of_or_group_addends; ++or_alternative) {
 					// Aggregate votes from each child node through addition
 
-					if (child_input[or_group_node*number_of_or_group_addends + or_addend] > max_vote_sum) {
-						max_vote_sum = child_input[or_group_node*number_of_or_group_addends + or_addend];
+					if (child_input[or_group_node*number_of_or_group_addends + or_alternative] > max_vote_sum) {
+						max_vote_sum = child_input[or_group_node*number_of_or_group_addends + or_alternative];
 					}
 				}
 
@@ -384,7 +384,7 @@ code_update = """
 			}
 		}
 
-		__global__ void propagate_or_alternatives_false_truth_values_with_uniform_sampling(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children, int root)
+		__global__ void propagate_or_alternatives_false_truth_values_with_uniform_sampling(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -436,6 +436,65 @@ code_update = """
 			state[index] = localState;
 		}
 
+		__global__ void propagate_or_alternatives_false_truth_values_with_proportional_sampling(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		{
+			int index = blockIdx.x * blockDim.x + threadIdx.x;
+			int stride = blockDim.x * gridDim.x;
+
+			/* Copy state to local memory for efficiency */  
+			curandState localState = state[index];
+
+			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
+				if (group_node_output[group_node] > 0) {
+					float child_input_sum = 0;
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
+							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
+						}
+					}
+
+					float random_child_value = curand_uniform(&localState) * child_input_sum;
+					int selected_child = -1;
+					child_input_sum = 0.0;
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
+							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
+							if (child_input_sum >= random_child_value) {
+								selected_child = or_alternative;
+    							break;
+							}
+						}
+					}
+
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
+							if (selected_child != or_alternative) {
+								child_input[group_node*number_of_group_node_children + or_alternative] = -1;
+							} else {
+								child_input[group_node*number_of_group_node_children + or_alternative] = 1;
+							}
+						}
+					}
+				} else if (group_node_output[group_node] == 0) {
+					// If a group node is false, all children are made false.
+
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
+							child_input[group_node*number_of_group_node_children + or_alternative] = 0;	
+						}
+					}
+				} else if (group_node_output[group_node] == -1) {
+					// If a node has been turned off, turn off its children.
+
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						child_input[group_node*number_of_group_node_children + or_alternative] = -1;	
+					}
+				}
+			}
+
+			state[index] = localState;
+		}
+
 		__global__ void propagate_or_group_false_truth_values_convolution(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
@@ -449,20 +508,20 @@ code_update = """
 			// If a group node is false, all children are made false.
 			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {
 				if (group_node_output[group_node] == -1) {
-					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-						child_input[group_node*number_of_group_node_children + or_addend] = -1;	
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						child_input[group_node*number_of_group_node_children + or_alternative] = -1;	
 					}
 				}  else if (group_node_output[group_node] == 0) {
-					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
-							child_input[group_node*number_of_group_node_children + or_addend] = 0;	
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
+							child_input[group_node*number_of_group_node_children + or_alternative] = 0;	
 						}
 					}
 				} else {
 					child_input_sum = 0;
-					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-						if (child_input[group_node*number_of_group_node_children + or_addend] > 0) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
+							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
 						}
 					}
 				}
@@ -473,10 +532,10 @@ code_update = """
 					if (group_node_output[group_node] > 0) {
 						int random_child_value = curand(&localState) % child_input_sum;
 						child_input_sum = 0;
-						for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_addend];
+						for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
 							if (child_input_sum > random_child_value) {
-								selected_child = or_addend;
+								selected_child = or_alternative;
 								break;
 							}
 						}
@@ -485,9 +544,9 @@ code_update = """
 					}
 					
 					// "Turn off" the sub-hierarchies that were not selected 
-					for (int or_addend = 0; or_addend < number_of_group_node_children; ++or_addend) {
-						if (selected_child != or_addend) {
-							child_input[group_node*number_of_group_node_children + or_addend] = -1;
+					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
+						if (selected_child != or_alternative) {
+							child_input[group_node*number_of_group_node_children + or_alternative] = -1;
 						}
 					}
 				}
