@@ -164,7 +164,7 @@ code_update = """
 			}
 		}
 
-		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, int component_output, int *X, int y, float class_sum)
+		__device__ inline void update_component_hierarchy(curandState *localState, int number_of_outputs, int *clause_weight, unsigned int *ta_state, float component_output, int *X, int y, float class_sum)
 		{
 			int target;
 			if (y == THRESHOLD) {
@@ -198,6 +198,12 @@ code_update = """
 				update_probability *= (1.0/TYPE_IA_II_RATIO_CLAUSES);
 			}
 
+			if (component_output > 0.0 && component_output < 1.0) {
+				update_probability *= component_output;
+			}
+
+			int component_true = component_output > 0;
+
 			if (curand_uniform(localState) <= update_probability) {
 				if (target*sign > 0) {
 					// Type I Feedback
@@ -213,7 +219,7 @@ code_update = """
 							}
 						}
 
-						if (component_output && included_literals <= LITERAL_BUDGET) {
+						if (component_true && included_literals <= LITERAL_BUDGET) {
 							#if BOOST_TRUE_POSITIVE_FEEDBACK == 1
 								inc(ta_state, ta_chunk, X[ta_chunk]);
 							#else
@@ -225,7 +231,7 @@ code_update = """
 							dec(ta_state, ta_chunk, la_feedback);
 						}
 					}
-				} else if (target*sign < 0 && component_output) {
+				} else if (target*sign < 0 && component_true) {
 					// Type II Feedback
 
 					for (int ta_chunk = 0; ta_chunk < TA_CHUNKS_PER_LEAF; ++ta_chunk) {
@@ -294,33 +300,33 @@ code_update = """
 			}
 		}
 
-		__global__ void evaluate_or_groups(float *child_input, float *or_group_node_output, int number_of_or_group_nodes, int number_of_or_group_addends)
+		__global__ void evaluate_or_groups(float *child_input, float *node_output, int number_of_nodes, int number_of_or_group_addends)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
 			// Add up the votes of each OR node child
-			for (int or_group_node = index; or_group_node < CLAUSES*number_of_or_group_nodes; or_group_node += stride) {
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
 				// Add OR addends
 
 				int or_alternatives_vote_sum = 0;
 				for (int or_alternative = 0; or_alternative < number_of_or_group_addends; ++or_alternative) {
 					// Aggregate votes from each child node through addition
 
-					or_alternatives_vote_sum += child_input[or_group_node*number_of_or_group_addends + or_alternative];
+					or_alternatives_vote_sum += child_input[node*number_of_or_group_addends + or_alternative];
 				}
 
-				or_group_node_output[or_group_node] = or_alternatives_vote_sum;
+				node_output[node] = or_alternatives_vote_sum;
 			}
 		}
 
-		__global__ void evaluate_or_groups_convolution(float *child_input, float *or_group_node_output, int number_of_or_group_nodes, int number_of_or_group_addends)
+		__global__ void evaluate_or_groups_convolution(float *child_input, float *node_output, int number_of_nodes, int number_of_or_group_addends)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
 			// Add up the votes of each OR node child
-			for (int or_group_node = index; or_group_node < CLAUSES*number_of_or_group_nodes; or_group_node += stride) {
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
 				// Add OR addends
 
 				int max_vote_sum = 0;
@@ -328,22 +334,22 @@ code_update = """
 				for (int or_alternative = 0; or_alternative < number_of_or_group_addends; ++or_alternative) {
 					// Aggregate votes from each child node through addition
 
-					if (child_input[or_group_node*number_of_or_group_addends + or_alternative] > max_vote_sum) {
-						max_vote_sum = child_input[or_group_node*number_of_or_group_addends + or_alternative];
+					if (child_input[node*number_of_or_group_addends + or_alternative] > max_vote_sum) {
+						max_vote_sum = child_input[node*number_of_or_group_addends + or_alternative];
 					}
 				}
 
-				or_group_node_output[or_group_node] = max_vote_sum;
+				node_output[node] = max_vote_sum;
 			}
 		}
 
-		__global__ void evaluate_and_groups(float *child_input, float *and_group_node_output, int number_of_and_group_nodes, int number_of_and_group_factors)
+		__global__ void evaluate_and_groups(float *child_input, float *node_output, int number_of_nodes, int number_of_and_group_factors)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
 			// Multiply the votes from the children of each AND node
-			for (int and_group_node = index; and_group_node < CLAUSES*number_of_and_group_nodes; and_group_node += stride) {
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
 				// Multiply and factors
 
 				float and_group_vote_product = 1;
@@ -351,40 +357,65 @@ code_update = """
 					// Aggregate votes from each child node through multiplication
 					
 					#if AND_GROUP_NORMALIZATION == 1
-						and_group_vote_product *= powf(child_input[and_group_node*number_of_and_group_factors + and_factor], 1.0/number_of_and_group_factors);
+						and_group_vote_product *= powf(child_input[node*number_of_and_group_factors + and_factor], 1.0/number_of_and_group_factors);
 				 	#else
-				 		and_group_vote_product *= child_input[and_group_node*number_of_and_group_factors + and_factor];
+				 		and_group_vote_product *= child_input[node*number_of_and_group_factors + and_factor];
 				 	#endif	
 				}
 				
-				and_group_node_output[and_group_node] = and_group_vote_product;
+				node_output[node] = and_group_vote_product;
 			}
 		}
 
-		__global__ void propagate_and_group_false_truth_values(float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		__global__ void propagate_feedback(float *child_input, float *node_output, int number_of_nodes, int number_of_node_children)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
-			// If a group node is false, all children are made false.
-			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
-				if (group_node_output[group_node] == 0) {
-					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
-						if (child_input[group_node*number_of_group_node_children + and_factor] > 0) {
-							child_input[group_node*number_of_group_node_children + and_factor] = 0;	
-						}
-					}
-				}
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
+				float share = fminf(1.0f, node_output[node]);
 
-				if (group_node_output[group_node] == -1) {
-					for (int and_factor = 0; and_factor < number_of_group_node_children; ++and_factor) {
-						child_input[group_node*number_of_group_node_children + and_factor] = -1;	
-					}
+				// If node_output[node] == -1, the children will be turned off by propagating -1
+				// If node_output[node] >= 1.0, 1.0 is propagated (true)
+				// If node_output[node] == 0.0, 0.0 is propagated (false)
+				// If node_output[node] in (0.0, 1.0), the share is propagated
+
+				for (int child = 0; child < number_of_node_children; ++child) {
+					child_input[node*number_of_node_children + child] = fminf(share, child_input[node*number_of_node_children + child]);	
 				}
 			}
 		}
 
-		__global__ void propagate_or_alternatives_false_truth_values_with_uniform_sampling(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		__global__ void propagate_feedback_with_sharing(float *child_input, float *node_output, int number_of_nodes, int number_of_node_children)
+		{
+			int index = blockIdx.x * blockDim.x + threadIdx.x;
+			int stride = blockDim.x * gridDim.x;
+
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
+				// -1 (off) and 0 (false) are propagated as is, >= 1 (root) becomes share 1
+				float share = fminf(1.0f, node_output[node]);
+
+				if (share > 0) {
+					int true_children = 0;
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							++true_children;	
+						}
+					}
+					share /= true_children;
+				}
+
+				// If node_output[node] == -1, the children will be turned off by propagating -1
+				// If node_output[node] > 0.0, the share is propagated (true)
+				// If node_output[node] == 0.0, 0.0 is propagated (false)
+
+				for (int child = 0; child < number_of_node_children; ++child) {
+					child_input[node*number_of_node_children + child] = fminf(share, child_input[node*number_of_node_children + child]);	
+				}
+			}
+		}
+
+		__global__ void propagate_feedback_with_uniform_sampling(curandState *state, float *child_input, float *node_output, int number_of_nodes, int number_of_node_children)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -392,51 +423,44 @@ code_update = """
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
 
-			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
-				if (group_node_output[group_node] > 0) {
-					// If a group node is true, select one random true child for updating, turn the rest of them off.
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
+				float share = fminf(1.0f, node_output[node]);
 
-					int true_or_alternatives = 0;
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							++true_or_alternatives;	
+				if (share > 0.0) {
+					// If a node is true, select one random true child for updating, turn the rest of them off.
+
+					int true_children = 0;
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							++true_children;	
 						}
 					}
 
-					int selected_true_or_alternative = curand(&localState) % true_or_alternatives;
+					int selected_true_child = curand(&localState) % true_children;
 
-					true_or_alternatives = 0;
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							if (true_or_alternatives == selected_true_or_alternative) {
-								child_input[group_node*number_of_group_node_children + or_alternative] = 1;
+					true_children = 0;
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							if (true_children == selected_true_child) {
+								child_input[node*number_of_node_children + child] = share;
 							} else {
-								child_input[group_node*number_of_group_node_children + or_alternative] = -1;
+								child_input[node*number_of_node_children + child] = -1;
 							}
-							++true_or_alternatives;
+							++true_children;
 						}
 					}
-				} else if (group_node_output[group_node] == 0) {
-					// If a group node is false, all children are made false.
-
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							child_input[group_node*number_of_group_node_children + or_alternative] = 0;	
-						}
-					}
-				} else if (group_node_output[group_node] == -1) {
-					// If a node has been turned off, turn off its children.
-
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						child_input[group_node*number_of_group_node_children + or_alternative] = -1;	
-					}
-				}
+				} else {
+					// False (0) or turned off (-1), propagated as is
+					for (int child = 0; child < number_of_node_children; ++child) {
+        				child_input[node*number_of_node_children + child] = fminf(share, child_input[node*number_of_node_children + child]);
+        			}
+        		}
 			}
 
 			state[index] = localState;
 		}
 
-		__global__ void propagate_or_alternatives_false_truth_values_with_proportional_sampling(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		__global__ void propagate_feedback_with_proportional_sampling(curandState *state, float *child_input, float *node_output, int number_of_nodes, int number_of_node_children)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -444,58 +468,51 @@ code_update = """
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
 
-			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {			
-				if (group_node_output[group_node] > 0) {
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {			
+				float share = fminf(1.0f, node_output[node]);
+
+				if (share > 0) {
 					float child_input_sum = 0;
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							child_input_sum += child_input[node*number_of_node_children + child];
 						}
 					}
 
 					float random_child_value = curand_uniform(&localState) * child_input_sum;
-					int selected_child = -1;
+					int selected_true_child = -1;
 					child_input_sum = 0.0;
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							child_input_sum += child_input[node*number_of_node_children + child];
 							if (child_input_sum >= random_child_value) {
-								selected_child = or_alternative;
+								selected_true_child = child;
     							break;
 							}
 						}
 					}
 
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							if (selected_child != or_alternative) {
-								child_input[group_node*number_of_group_node_children + or_alternative] = -1;
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							if (selected_true_child != child) {
+								child_input[node*number_of_node_children + child] = -1;
 							} else {
-								child_input[group_node*number_of_group_node_children + or_alternative] = 1;
+								child_input[node*number_of_node_children + child] = share;
 							}
 						}
 					}
-				} else if (group_node_output[group_node] == 0) {
-					// If a group node is false, all children are made false.
-
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							child_input[group_node*number_of_group_node_children + or_alternative] = 0;	
-						}
-					}
-				} else if (group_node_output[group_node] == -1) {
-					// If a node has been turned off, turn off its children.
-
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						child_input[group_node*number_of_group_node_children + or_alternative] = -1;	
-					}
+				} else {
+					// False (0) or turned off (-1), propagated as is
+					for (int child = 0; child < number_of_node_children; ++child) {
+        				child_input[node*number_of_node_children + child] = fminf(share, child_input[node*number_of_node_children + child]);
+        			}
 				}
 			}
 
 			state[index] = localState;
 		}
 
-		__global__ void propagate_or_group_false_truth_values_convolution(curandState *state, float *child_input, float *group_node_output, int number_of_group_nodes, int number_of_group_node_children)
+		__global__ void propagate_feedback_with_convolution(curandState *state, float *child_input, float *node_output, int number_of_nodes, int number_of_node_children)
 		{
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
@@ -505,49 +522,46 @@ code_update = """
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
 
-			// If a group node is false, all children are made false.
-			for (int group_node = index; group_node < CLAUSES*number_of_group_nodes; group_node += stride) {
-				if (group_node_output[group_node] == -1) {
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						child_input[group_node*number_of_group_node_children + or_alternative] = -1;	
-					}
-				}  else if (group_node_output[group_node] == 0) {
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							child_input[group_node*number_of_group_node_children + or_alternative] = 0;	
-						}
+			for (int node = index; node < CLAUSES*number_of_nodes; node += stride) {
+				float share = fminf(1.0f, node_output[node]);
+
+				if (share == -1 || share == 0) {
+					for (int child = 0; child < number_of_node_children; ++child) {
+						child_input[node*number_of_node_children + child] = share;	
 					}
 				} else {
 					child_input_sum = 0.0;
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (child_input[node*number_of_node_children + child] > 0) {
+							child_input_sum += child_input[node*number_of_node_children + child];
 						}
 					}
 				}
 
 				// Skip node if "turned off" (-1)
-				if (group_node_output[group_node] != -1) {
+				if (share != -1) {
 					int selected_child;
-					if (group_node_output[group_node] > 0) {
+					if (share > 0) {
 						float random_child_value = curand_uniform(&localState) * child_input_sum;
 						
 						child_input_sum = 0.0;
-						for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
+						for (int child = 0; child < number_of_node_children; ++child) {
+							child_input_sum += child_input[node*number_of_node_children + child];
 							if (child_input_sum >= random_child_value) {
-								selected_child = or_alternative;
+								selected_child = child;
 								break;
 							}
 						}
 					} else {
-						selected_child = curand(&localState) % number_of_group_node_children;
+						selected_child = curand(&localState) % number_of_node_children;
 					}
 					
 					// "Turn off" the sub-hierarchies that were not selected 
-					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
-						if (selected_child != or_alternative) {
-							child_input[group_node*number_of_group_node_children + or_alternative] = -1;
+					for (int child = 0; child < number_of_node_children; ++child) {
+						if (selected_child != child) {
+							child_input[node*number_of_node_children + child] = -1;
+						} else {
+							child_input[node*number_of_node_children + child] = share;
 						}
 					}
 				}
@@ -692,7 +706,7 @@ code_update = """
 						local_class_sum = -THRESHOLD;
 					}
 
-					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component] > 0, &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum);
+					update_component_hierarchy(&localState, number_of_outputs, &clause_weights[class_id*CLAUSES + clause], ta_state, component_output[clause_component], &Xi[feature_chunk_base], y[example*number_of_outputs + class_id], local_class_sum);
 				}
 			}
 		

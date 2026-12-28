@@ -249,17 +249,20 @@ class CommonTsetlinMachine():
 		self.evaluate_and_groups = mod_update.get_function("evaluate_and_groups")
 		self.evaluate_and_groups.prepare("PPii")
 
-		self.propagate_and_group_false_truth_values = mod_update.get_function("propagate_and_group_false_truth_values")
-		self.propagate_and_group_false_truth_values.prepare("PPii")
+		self.propagate_feedback = mod_update.get_function("propagate_feedback")
+		self.propagate_feedback.prepare("PPii")
 
-		self.propagate_or_alternatives_false_truth_values_with_uniform_sampling = mod_update.get_function("propagate_or_alternatives_false_truth_values_with_uniform_sampling")
-		self.propagate_or_alternatives_false_truth_values_with_uniform_sampling.prepare("PPPii")
+		self.propagate_feedback_with_sharing = mod_update.get_function("propagate_feedback_with_sharing")
+		self.propagate_feedback_with_sharing.prepare("PPii")
 
-		self.propagate_or_alternatives_false_truth_values_with_proportional_sampling = mod_update.get_function("propagate_or_alternatives_false_truth_values_with_proportional_sampling")
-		self.propagate_or_alternatives_false_truth_values_with_proportional_sampling.prepare("PPPii")
+		self.propagate_feedback_with_uniform_sampling = mod_update.get_function("propagate_feedback_with_uniform_sampling")
+		self.propagate_feedback_with_uniform_sampling.prepare("PPPii")
 
-		self.propagate_or_group_false_truth_values_convolution = mod_update.get_function("propagate_or_group_false_truth_values_convolution")
-		self.propagate_or_group_false_truth_values_convolution.prepare("PPPii")
+		self.propagate_feedback_with_proportional_sampling = mod_update.get_function("propagate_feedback_with_proportional_sampling")
+		self.propagate_feedback_with_proportional_sampling.prepare("PPPii")
+
+		self.propagate_feedback_with_convolution = mod_update.get_function("propagate_feedback_with_convolution")
+		self.propagate_feedback_with_convolution.prepare("PPPii")
 
 		self.evaluate_or_groups = mod_update.get_function("evaluate_or_groups")
 		self.evaluate_or_groups.prepare("PPii")
@@ -510,7 +513,7 @@ class CommonTsetlinMachine():
 			# The purpose is to determine which leaves only has True nodes on the path from leaf to root.
 			for d in range(self.depth-1, 0, -1):
 				if self.hierarchy_structure[d][0] == OR_ALTERNATIVES and self.feedback_sampling == 'uniform':
-					self.propagate_or_alternatives_false_truth_values_with_uniform_sampling.prepared_call(
+					self.propagate_feedback_with_uniform_sampling.prepared_call(
 						self.grid,
 						self.block,
 						self.cuda_rng.state,
@@ -520,7 +523,7 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 				elif self.hierarchy_structure[d][0] == OR_ALTERNATIVES and self.feedback_sampling == 'proportional':
-					self.propagate_or_alternatives_false_truth_values_with_proportional_sampling.prepared_call(
+					self.propagate_feedback_with_proportional_sampling.prepared_call(
 						self.grid,
 						self.block,
 						self.cuda_rng.state,
@@ -529,8 +532,17 @@ class CommonTsetlinMachine():
 						self.hierarchy_size[d + 1],
 						self.hierarchy_structure[d][1]
 					)
+				elif self.hierarchy_structure[d][0] == OR_ALTERNATIVES and self.feedback_sampling == 'shared':
+					self.propagate_feedback_with_sharing.prepared_call(
+						self.grid,
+						self.block,
+						self.hierarchy_votes[d-1],
+						self.hierarchy_votes[d],
+						self.hierarchy_size[d + 1],
+						self.hierarchy_structure[d][1]
+					)
 				elif self.hierarchy_structure[d][0] == OR_GROUP_CONVOLUTION:
-					self.propagate_or_group_false_truth_values_convolution.prepared_call(
+					self.propagate_feedback_with_convolution.prepared_call(
 						self.grid,
 						self.block,
 						self.cuda_rng.state,
@@ -540,7 +552,7 @@ class CommonTsetlinMachine():
 						self.hierarchy_structure[d][1]
 					)
 				else:
-					self.propagate_and_group_false_truth_values.prepared_call(
+					self.propagate_feedback.prepared_call(
 						self.grid,
 						self.block,
 						self.hierarchy_votes[d-1],
