@@ -115,13 +115,16 @@ runpy.run_path(benchmark, run_name="__main__")
 def run(library, benchmark, arguments, directory):
 	os.makedirs(directory)
 	log = os.path.join(directory, "stdout.txt")
-	with open(log, "w") as f:
+	# Warnings (nvcc, NumPy) go to stderr. They contain the version's path and depend on PyCUDA's
+	# compile cache, so they are kept apart and not compared.
+	errors = os.path.join(directory, "stderr.txt")
+	with open(log, "w") as f, open(errors, "w") as g:
 		result = subprocess.run(
 			[sys.executable, "-c", LAUNCHER, library, benchmark] + arguments,
-			cwd=directory, stdout=f, stderr=subprocess.STDOUT
+			cwd=directory, stdout=f, stderr=g
 		)
 	if result.returncode != 0:
-		with open(log) as f:
+		with open(errors) as f:
 			tail = f.readlines()[-20:]
 		raise RuntimeError("Benchmark failed in %s:\n%s" % (directory, "".join(tail)))
 
