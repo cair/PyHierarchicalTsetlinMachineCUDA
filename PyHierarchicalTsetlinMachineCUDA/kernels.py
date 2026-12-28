@@ -500,7 +500,7 @@ code_update = """
 			int index = blockIdx.x * blockDim.x + threadIdx.x;
 			int stride = blockDim.x * gridDim.x;
 
-			int child_input_sum;
+			float child_input_sum;
 
 			/* Copy state to local memory for efficiency */  
 			curandState localState = state[index];
@@ -518,7 +518,7 @@ code_update = """
 						}
 					}
 				} else {
-					child_input_sum = 0;
+					child_input_sum = 0.0;
 					for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
 						if (child_input[group_node*number_of_group_node_children + or_alternative] > 0) {
 							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
@@ -530,11 +530,12 @@ code_update = """
 				if (group_node_output[group_node] != -1) {
 					int selected_child;
 					if (group_node_output[group_node] > 0) {
-						int random_child_value = curand(&localState) % child_input_sum;
-						child_input_sum = 0;
+						float random_child_value = curand_uniform(&localState) * child_input_sum;
+						
+						child_input_sum = 0.0;
 						for (int or_alternative = 0; or_alternative < number_of_group_node_children; ++or_alternative) {
 							child_input_sum += child_input[group_node*number_of_group_node_children + or_alternative];
-							if (child_input_sum > random_child_value) {
+							if (child_input_sum >= random_child_value) {
 								selected_child = or_alternative;
 								break;
 							}
